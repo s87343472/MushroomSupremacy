@@ -1,0 +1,86 @@
+{
+ "animal_carcass": {
+  "w": 96,
+  "h": 94
+ },
+ "beetle": {
+  "w": 96,
+  "h": 88
+ },
+ "berry": {
+  "w": 72,
+  "h": 51
+ },
+ "crystal_shard": {
+  "w": 67,
+  "h": 80
+ },
+ "dense_bush": {
+  "w": 112,
+  "h": 111
+ },
+ "fern": {
+  "w": 53,
+  "h": 72
+ },
+ "forest_guardian": {
+  "w": 148,
+  "h": 192
+ },
+ "imp": {
+  "w": 67,
+  "h": 96
+ },
+ "mana_ore": {
+  "w": 78,
+  "h": 80
+ },
+ "moss_rock": {
+  "w": 94,
+  "h": 96
+ },
+ "moss_stump": {
+  "w": 104,
+  "h": 98
+ },
+ "mushroom_player": {
+  "w": 94,
+  "h": 96
+ },
+ "potion": {
+  "w": 53,
+  "h": 72
+ },
+ "rotting_plant": {
+  "w": 96,
+  "h": 76
+ },
+ "scroll": {
+  "w": 72,
+  "h": 71
+ },
+ "slime": {
+  "w": 96,
+  "h": 84
+ },
+ "mushroom_anim": {
+  "w": 96,
+  "h": 96,
+  "frames": 12
+ },
+ "imp_anim": {
+  "w": 58,
+  "h": 80,
+  "frames": 12
+ },
+ "beetle_anim": {
+  "w": 88,
+  "h": 79,
+  "frames": 12
+ },
+ "slime_anim": {
+  "w": 88,
+  "h": 68,
+  "frames": 12
+ }
+}

@@ -1,6 +1,6 @@
 // 核心玩法：菌丝网络、迷雾、食物、怪物、关卡流程、渲染、输入
 import { W, H, T, STAGES, blocked, inMap, generate, findPath, paintTerrain, rng } from './world.js';
-import { SPR } from './sprites.js';
+import { IMG, ANIM } from './sprites.js';
 import { rank } from './meta.js';
 
 export const hooks = { toast() {}, levelUp() {}, stageClear() {}, end() {}, site() {} };
@@ -14,20 +14,25 @@ export function needExp(lv) { return Math.round(12 + 9 * Math.pow(lv, 1.42)); }
 
 // ---------- 数据表 ----------
 const FOOD = {
-  leaves: { name: '落叶堆', nut: 14, rate: 1, r: 0.45 },
-  log: { name: '腐木', nut: 46, rate: 0.7, r: 0.6 },
-  dbeetle: { name: '甲虫尸体', nut: 26, rate: 1, r: 0.45, skill: ['shell', 0.15] },
-  mouse: { name: '死老鼠', nut: 50, rate: 1, r: 0.45 },
-  bird: { name: '死雀', nut: 55, rate: 1, r: 0.45, skill: ['glow', 0.2] },
-  crystal: { name: '腐殖晶石', nut: 30, rate: 0.8, r: 0.4, skill: ['poison', 0.2] },
-  dew: { name: '露珠', nut: 8, rate: 1.5, r: 0.35, skill: ['dew', 0.3] },
+  leaves: { name: '腐烂浆果', spr: 'berry', nut: 14, rate: 1, r: 0.45 },
+  log: { name: '腐木', spr: 'rotting_plant', nut: 46, rate: 0.7, r: 0.65 },
+  dbeetle: { name: '甲虫尸体', spr: 'beetle_dead', nut: 26, rate: 1, r: 0.5, skill: ['shell', 0.15] },
+  mouse: { name: '兽骨残骸', spr: 'animal_carcass', nut: 50, rate: 1, r: 0.6 },
+  bird: { name: '魔力矿石', spr: 'mana_ore', nut: 40, rate: 0.8, r: 0.5, skill: ['glow', 0.2] },
+  crystal: { name: '晶石碎片', spr: 'crystal_shard', nut: 30, rate: 0.8, r: 0.45, skill: ['poison', 0.2] },
+  dew: { name: '遗落药剂', spr: 'potion', nut: 10, rate: 1.5, r: 0.4, skill: ['dew', 0.3] },
+  scroll: { name: '古旧卷轴', spr: 'scroll', nut: 16, rate: 1, r: 0.45, skill: ['random', 0.5] },
 };
 
+// 世界像素宽度（1 格 = 16）
+const FW = { berry: 13, rotting_plant: 22, beetle_dead: 16, animal_carcass: 22, mana_ore: 15, crystal_shard: 13, potion: 10, scroll: 13,
+  ant_dead: 12, slug_dead: 17, boar_dead: 30 };
+
 const MT = {
-  ant: { name: '兵蚁', hp: 10, speed: 1.7, tier: 1, sense: 2.6, notice: 0.3, chew: 0.45, bite: 3, biteCd: 1, cut: 4, nut: 18 },
-  beetle: { name: '步甲', hp: 28, speed: 1.15, tier: 2, sense: 3, notice: 0.32, chew: 0.6, bite: 6, biteCd: 1.1, nut: 40, roam: true },
-  slug: { name: '巨蛞蝓', hp: 50, speed: 0.6, tier: 3, sense: 3.8, notice: 0.5, chew: 0.35, bite: 10, biteCd: 1.3, nut: 70, roam: true },
-  boar: { name: '野猪王', hp: 260, speed: 1.2, tier: 5, sense: 99, notice: 1, chew: 0, bite: 12, biteCd: 1.2, nut: 200, boss: true },
+  ant: { name: '林间小鬼', anim: 'imp_anim', size: 14, hp: 10, speed: 1.7, tier: 1, sense: 2.6, notice: 0.3, chew: 0.45, bite: 3, biteCd: 1, cut: 4, nut: 18 },
+  beetle: { name: '甲虫', anim: 'beetle_anim', size: 18, hp: 28, speed: 1.15, tier: 2, sense: 3, notice: 0.32, chew: 0.6, bite: 6, biteCd: 1.1, nut: 40, roam: true },
+  slug: { name: '苔藓史莱姆', anim: 'slime_anim', size: 18, hp: 50, speed: 0.6, tier: 3, sense: 3.8, notice: 0.5, chew: 0.35, bite: 10, biteCd: 1.3, nut: 70, roam: true },
+  boar: { name: '森林守卫', img: 'forest_guardian', size: 32, hp: 260, speed: 1.2, tier: 5, sense: 99, notice: 1, chew: 0, bite: 12, biteCd: 1.2, nut: 200, boss: true },
 };
 
 export const UPGRADES = [
@@ -108,7 +113,7 @@ export function startStage(i) {
       const x = Math.floor(st.x + 0.5 + Math.cos(a) * d), y = Math.floor(st.y + 0.5 + Math.sin(a) * d);
       if (!inMap(x, y) || blocked(S.map[y * W + x])) continue;
       const type = R() < 0.6 ? 'leaves' : 'dew', F = FOOD[type];
-      S.foods.push({ type, spr: type, name: F.name, x: x + 0.5, y: y + 0.5, nut: F.nut, max: F.nut, rate: F.rate, r: F.r, skill: F.skill, anchor: -1, seen: false, sparkT: 0 });
+      S.foods.push({ type, spr: F.spr, name: F.name, x: x + 0.5, y: y + 0.5, nut: F.nut, max: F.nut, rate: F.rate, r: F.r, skill: F.skill, anchor: -1, seen: false, sparkT: 0 });
       have++;
     }
   }
@@ -269,7 +274,9 @@ function growBranches(dt) {
       const nx = b.x + b.dx * 0.5, ny = b.y + b.dy * 0.5;
       const tx = Math.floor(nx), ty = Math.floor(ny);
       if (!inMap(tx, ty) || blocked(S.map[ty * W + tx])) { b.remain = 0; break; }
-      const n = addNode(nx, ny, b.last, b.grade);
+      // 菌丝节点带一点左右摆动，看起来更像真菌而不是直线
+      b.wob = (b.wob || 0) * 0.6 + (R() - 0.5) * 0.22;
+      const n = addNode(nx - b.dy * b.wob, ny + b.dx * b.wob, b.last, b.grade);
       b.last = n.i; b.x = nx; b.y = ny; b.remain -= 0.5;
     }
   }
@@ -333,7 +340,7 @@ function spawnFood(initial) {
     const fx = x + 0.2 + R() * 0.6, fy = y + 0.2 + R() * 0.6;
     if (S.foods.some(f => Math.hypot(f.x - fx, f.y - fy) < 1.2)) continue;
     const F = FOOD[type];
-    S.foods.push({ type, spr: type, name: F.name, x: fx, y: fy, nut: F.nut, max: F.nut, rate: F.rate, r: F.r, skill: F.skill, anchor: -1, seen: !initial && !!S.lit[k], sparkT: 0 });
+    S.foods.push({ type, spr: F.spr, name: F.name, x: fx, y: fy, nut: F.nut, max: F.nut, rate: F.rate, r: F.r, skill: F.skill, anchor: -1, seen: !initial && !!S.lit[k], sparkT: 0 });
     return;
   }
 }
@@ -366,6 +373,7 @@ function absorbFood(dt) {
 }
 
 function grantSkill(id) {
+  if (id === 'random') { const ks = Object.keys(SKILLS); id = ks[Math.floor(R() * ks.length)]; }
   const P = G.P, s = SKILLS[id];
   s.apply(P);
   P.skills.push(s.name);
@@ -522,7 +530,7 @@ function killMonster(m) {
   G.P.kills++;
   burst(m.x, m.y, '#e0c0ff', 14);
   S.foods.push({ type: 'corpse', spr: m.type + '_dead', name: mt.name + '尸体', x: m.x, y: m.y, nut: mt.nut, max: mt.nut, rate: 1.2, r: 0.6, anchor: -1, seen: true, sparkT: 0 });
-  if (mt.boss) { hooks.toast('野猪王倒下了！整片森林都在你的菌丝之下。', 5); G.bossDown = true; }
+  if (mt.boss) { hooks.toast('森林守卫倒下了！整片森林都在你的菌丝之下。', 5); G.bossDown = true; }
 }
 
 function updateMonster(m, dt) {
@@ -670,8 +678,8 @@ export function update(dt) {
   S.antT += dt;
   if (S.antT >= sp.antEvery) { S.antT = 0; if (S.monsters.filter(m => m.type === 'ant' && !m.dead).length < sp.antMax) spawnMonster('ant'); }
   if (S.bi < sp.beetleAt.length && S.time >= sp.beetleAt[S.bi]) { S.bi++; spawnMonster('beetle'); }
-  if (S.si < sp.slugAt.length && S.time >= sp.slugAt[S.si]) { S.si++; spawnMonster('slug'); hooks.toast('一只巨蛞蝓爬进了这片林子……'); }
-  if (sp.bossAt && !S.bossOut && S.time >= sp.bossAt) { S.bossOut = true; spawnMonster('boar'); hooks.toast('野猪王闯进了森林深处！它会直奔你的本体', 5); }
+  if (S.si < sp.slugAt.length && S.time >= sp.slugAt[S.si]) { S.si++; spawnMonster('slug'); hooks.toast('一只苔藓史莱姆滑进了这片林子……'); }
+  if (sp.bossAt && !S.bossOut && S.time >= sp.bossAt) { S.bossOut = true; spawnMonster('boar'); hooks.toast('森林守卫苏醒了！它会直奔你的本体', 5); }
   S.foodT += dt;
   if (S.foodT >= S.cfg.foodEvery) { S.foodT = 0; if (S.foods.length < S.cfg.food + 20) spawnFood(false); }
 
@@ -767,13 +775,20 @@ export function render(now) {
   const vis = (x, y, m = 2) => x > v0.x - m && x < v1.x + m && y > v0.y - m && y < v1.y + m;
   const t = now / 1000;
 
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  const shadow = (x, y, rx) => { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, y, rx, rx * 0.35, 0, 0, Math.PI * 2); ctx.fill(); };
+
   // 食物
   for (const f of S.foods) {
     if (!f.seen || !vis(f.x, f.y)) continue;
-    const img = SPR[f.spr];
+    const img = IMG[f.spr];
     if (!img) continue;
-    ctx.globalAlpha = 0.45 + 0.55 * (f.nut / f.max);
-    ctx.drawImage(img, Math.round(f.x * 16 - img.width / 2), Math.round(f.y * 16 - img.height / 2));
+    const w = FW[f.spr] || 14, h = w * img.height / img.width;
+    shadow(f.x * 16, f.y * 16 + h * 0.3, w * 0.45);
+    ctx.globalAlpha = 0.4 + 0.6 * (f.nut / f.max);
+    ctx.drawImage(img, f.x * 16 - w / 2, f.y * 16 - h * 0.6, w, h);
+    if (f.anchor >= 0) { ctx.fillStyle = 'rgba(150,255,140,' + (0.15 + 0.1 * Math.sin(t * 5 + f.x)) + ')'; ctx.fillRect(f.x * 16 - w / 2, f.y * 16 - h * 0.6, w, h); }
     ctx.globalAlpha = 1;
   }
 
@@ -789,8 +804,9 @@ export function render(now) {
       path.moveTo(p.x * 16, p.y * 16); path.lineTo(n.x * 16, n.y * 16);
     }
     ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(160,255,220,' + pulse + ')'; ctx.lineWidth = 4; ctx.stroke(paths.n);
-    ctx.strokeStyle = '#eafbe0'; ctx.lineWidth = 1.3; ctx.stroke(paths.n);
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(94,234,212,' + pulse + ')'; ctx.lineWidth = 4.5; ctx.stroke(paths.n);
+    ctx.strokeStyle = 'rgba(240,253,244,0.9)'; ctx.lineWidth = 1.2; ctx.stroke(paths.n);
     ctx.strokeStyle = 'rgba(255,220,150,' + (pulse + 0.05) + ')'; ctx.lineWidth = 6; ctx.stroke(paths.c);
     ctx.strokeStyle = '#ffe7b0'; ctx.lineWidth = 2.6; ctx.stroke(paths.c);
     ctx.strokeStyle = 'rgba(120,120,110,0.6)'; ctx.lineWidth = 1.2; ctx.stroke(paths.w);
@@ -804,30 +820,38 @@ export function render(now) {
     glow.addColorStop(1, 'rgba(190,140,255,0)');
     ctx.fillStyle = glow;
     ctx.fillRect(c.x * 16 - 26, c.y * 16 - 26, 52, 52);
-    const sc = 1 + Math.min(P.level, 15) * 0.045;
-    const img = SPR.mushroom;
-    const w = img.width * sc, h = img.height * sc;
-    ctx.drawImage(img, c.x * 16 - w / 2, c.y * 16 - h + 4);
-    if (G.hurtT > 0) { ctx.fillStyle = 'rgba(255,60,40,0.35)'; ctx.fillRect(c.x * 16 - w / 2, c.y * 16 - h + 4, w, h); }
+    const sc = 1 + Math.min(P.level, 15) * 0.05;
+    const A = ANIM.mushroom_anim;
+    const fi = Math.floor(t * 6) % A.frames;
+    const w = 24 * sc, h = w * A.h / A.w;
+    shadow(c.x * 16, c.y * 16 + 2, w * 0.4);
+    ctx.drawImage(A.img, fi * A.w, 0, A.w, A.h, c.x * 16 - w / 2, c.y * 16 - h + 5, w, h);
+    if (G.hurtT > 0) { ctx.fillStyle = 'rgba(255,60,40,0.3)'; ctx.beginPath(); ctx.arc(c.x * 16, c.y * 16 - h / 2 + 5, w / 2, 0, Math.PI * 2); ctx.fill(); }
     if (P.shield) {
       ctx.strokeStyle = 'rgba(140,220,255,' + (0.6 + 0.3 * Math.sin(t * 4)) + ')';
       ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(c.x * 16, c.y * 16 - 4, 13, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(c.x * 16, c.y * 16 - 6, 16, 0, Math.PI * 2); ctx.stroke();
     }
   }
 
   // 怪物（只在亮处可见）
   for (const m of S.monsters) {
     if (!vis(m.x, m.y) || !S.lit[Math.floor(m.y) * W + Math.floor(m.x)]) continue;
-    const frames = SPR[m.type];
+    const mt = MT[m.type];
     const moving = m.stun <= 0 && !m.held && m.state !== 'alert';
-    const img = frames[moving ? Math.floor(m.anim * 6) % 2 : 0];
+    let img, sx = 0, sw, sh;
+    if (mt.anim) { const A = ANIM[mt.anim]; img = A.img; sw = A.w; sh = A.h; sx = (moving ? Math.floor(m.anim * 10) % A.frames : 0) * A.w; }
+    else { img = IMG[mt.img]; sw = img.width; sh = img.height; }
+    const dw = mt.size, dh = dw * sh / sw;
+    shadow(m.x * 16, m.y * 16 + 2, dw * 0.38);
     ctx.save();
-    ctx.translate(Math.round(m.x * 16), Math.round(m.y * 16));
+    ctx.translate(m.x * 16, m.y * 16 + 3);
     if (m.face < 0) ctx.scale(-1, 1);
     if (m.held) ctx.translate(Math.sin(t * 40) * 0.6, 0);
-    ctx.drawImage(img, -Math.floor(img.width / 2), -img.height + 3);
+    if (!mt.anim && moving) ctx.translate(0, -Math.abs(Math.sin(m.anim * 5)) * 2);
+    ctx.drawImage(img, sx, 0, sw, sh, -dw / 2, -dh, dw, dh);
     ctx.restore();
+    img = { width: dw, height: dh };
     if (m.bound) {
       ctx.strokeStyle = m.held ? '#c79bff' : 'rgba(199,155,255,0.6)';
       ctx.lineWidth = 1;
@@ -862,11 +886,11 @@ export function render(now) {
       const p = toScreen(st.x + 0.5, st.y + 0.5);
       const sel = S.sel === i;
       const r = Math.max(10, 1.2 * G.zoom * 16) + Math.sin(t * 3 + i) * 2;
-      ctx.strokeStyle = sel ? '#ffe680' : 'rgba(220,190,255,0.85)';
+      ctx.strokeStyle = sel ? '#fbbf24' : 'rgba(94,234,212,0.85)';
       ctx.lineWidth = sel ? 3 : 2;
       ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = sel ? '#ffe680' : '#e6d8ff';
-      ctx.font = 'bold 14px sans-serif';
+      ctx.fillStyle = sel ? '#fbbf24' : '#ccfbf1';
+      ctx.font = 'bold 15px Silkscreen, sans-serif';
       ctx.fillText(String(i + 1), p.x, p.y);
     });
   }
@@ -882,7 +906,7 @@ export function render(now) {
   for (const f of S.floaters) {
     const p = toScreen(f.x, f.y);
     ctx.globalAlpha = Math.min(1, f.life * 2);
-    ctx.fillStyle = f.col; ctx.font = 'bold 13px sans-serif';
+    ctx.fillStyle = f.col; ctx.font = 'bold 13px Silkscreen, sans-serif';
     ctx.fillText(f.text, p.x, p.y);
   }
   ctx.globalAlpha = 1;

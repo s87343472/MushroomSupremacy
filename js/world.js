@@ -1,5 +1,5 @@
 // 地图生成、寻路、地形绘制
-import { SPR } from './sprites.js';
+import { IMG } from './sprites.js';
 
 export const W = 72, H = 72;
 export const T = { GRASS: 0, MOSS: 1, PATH: 2, ROCK: 3, WATER: 4, TREE: 5, LITTER: 6 };
@@ -20,21 +20,21 @@ export function inMap(x, y) { return x >= 0 && y >= 0 && x < W && y < H; }
 // 三关配置：时长、地形、怪物节奏
 export const STAGES = [
   {
-    name: '森林边缘', desc: '稀疏的林地，兵蚁沿着小径巡逻。', dur: 240,
+    name: '森林边缘', desc: '稀疏的林地，林间小鬼沿着兽径巡逻。', dur: 240,
     moss: 10, litter: 6, ponds: 2, trees: 70, rocks: 40, loops: 3, food: 52, foodEvery: 6,
-    foodW: { leaves: 5, dew: 2, dbeetle: 2, mouse: 1, crystal: 0.6, log: 1, bird: 0.6 },
+    foodW: { leaves: 5, dew: 2, dbeetle: 2, mouse: 1, crystal: 0.6, log: 1, bird: 0.6, scroll: 0.3 },
     spawn: { ant0: 3, beetle0: 1, slug0: 0, antEvery: 45, antMax: 8, beetleAt: [90, 170], slugAt: [] },
   },
   {
-    name: '腐木林', desc: '倒木遍地，食物丰富，巨蛞蝓在暗处游荡。', dur: 300,
+    name: '腐木林', desc: '倒木遍地，食物丰富，苔藓史莱姆在暗处游荡。', dur: 300,
     moss: 8, litter: 16, ponds: 1, trees: 110, rocks: 35, loops: 4, food: 60, foodEvery: 5,
-    foodW: { log: 4, leaves: 4, dbeetle: 2, mouse: 1.2, crystal: 0.8, dew: 1.2, bird: 0.8 },
+    foodW: { log: 4, leaves: 4, dbeetle: 2, mouse: 1.2, crystal: 0.8, dew: 1.2, bird: 0.8, scroll: 0.4 },
     spawn: { ant0: 4, beetle0: 2, slug0: 0, antEvery: 40, antMax: 11, beetleAt: [60, 140, 220], slugAt: [100, 200] },
   },
   {
-    name: '森林深处', desc: '古老的苔藓之地。野猪王会在后半段闯入。', dur: 360,
+    name: '森林深处', desc: '古老的苔藓之地。森林守卫会在后半段苏醒。', dur: 360,
     moss: 18, litter: 8, ponds: 3, trees: 150, rocks: 50, loops: 4, food: 62, foodEvery: 5,
-    foodW: { leaves: 3, log: 3, dbeetle: 2, mouse: 1.5, bird: 1.2, crystal: 1, dew: 1.2 },
+    foodW: { leaves: 3, log: 3, dbeetle: 2, mouse: 1.5, bird: 1.2, crystal: 1, dew: 1.2, scroll: 0.5 },
     spawn: { ant0: 4, beetle0: 3, slug0: 1, antEvery: 35, antMax: 13, beetleAt: [60, 120, 180, 240], slugAt: [90, 180, 270], bossAt: 230 },
   },
 ];
@@ -169,63 +169,95 @@ export function findPath(map, sx, sy, tx, ty) {
   return p.map(([x, y]) => [x + 0.5, y + 0.5]);
 }
 
-// 地形贴图：每格 16 像素
+// 地形贴图：画布按每格 32 像素绘制（2 倍精度），渲染时缩放到每格 16 世界像素
 export function paintTerrain(map, seed) {
   const R = rng(seed ^ 0x51ed);
+  const K = 32;
   const c = document.createElement('canvas');
-  c.width = W * 16; c.height = H * 16;
+  c.width = W * K; c.height = H * K;
   const g = c.getContext('2d');
   const pick = a => a[Math.floor(R() * a.length)];
-  const dots = (x, y, cols, n, size = 1) => {
-    for (let i = 0; i < n; i++) {
-      g.fillStyle = pick(cols);
-      g.fillRect(x * 16 + Math.floor(R() * (16 - size + 1)), y * 16 + Math.floor(R() * (16 - size + 1)), size, size);
-    }
+
+  // 苔藓地面纹理铺满
+  const pat = g.createPattern(IMG.floor, 'repeat');
+  pat.setTransform(new DOMMatrix().scale(0.6));
+  g.fillStyle = pat;
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = 'rgba(4,12,8,0.18)';
+  g.fillRect(0, 0, c.width, c.height);
+
+  const blobAt = (x, y, r, col) => {
+    g.fillStyle = col;
+    g.beginPath();
+    g.arc((x + 0.5) * K + (R() - 0.5) * 6, (y + 0.5) * K + (R() - 0.5) * 6, r * K, 0, Math.PI * 2);
+    g.fill();
   };
-  const grass = (x, y) => {
-    g.fillStyle = pick(['#2c4f33', '#2e5235', '#2a4a30']);
-    g.fillRect(x * 16, y * 16, 16, 16);
-    dots(x, y, ['#3b6a40', '#24432a', '#33603a'], 10);
-    if (R() < 0.08) { // 发光蕨
-      const px = x * 16 + 3 + Math.floor(R() * 9), py = y * 16 + 3 + Math.floor(R() * 9);
-      g.fillStyle = '#3fa58f'; g.fillRect(px, py + 1, 1, 3); g.fillRect(px - 1, py + 1, 1, 1); g.fillRect(px + 1, py + 2, 1, 1);
-      g.fillStyle = '#7ff0d4'; g.fillRect(px, py, 1, 1);
-    }
-  };
+
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = map[y * W + x];
     if (t === T.MOSS) {
-      g.fillStyle = pick(['#3b6f3a', '#3d723c', '#386a37']);
-      g.fillRect(x * 16, y * 16, 16, 16);
-      dots(x, y, ['#4f8f45', '#336233', '#5a9a4a'], 14, 2);
-      if (R() < 0.15) dots(x, y, ['#b8f27a'], 1);
-    } else if (t === T.PATH) {
-      g.fillStyle = pick(['#5a4630', '#5d4832', '#574330']);
-      g.fillRect(x * 16, y * 16, 16, 16);
-      dots(x, y, ['#6a543a', '#4b3a28'], 12);
-      if (R() < 0.3) dots(x, y, ['#8a8278'], 2);
-      if (R() < 0.12) { // 脚印
-        g.fillStyle = '#3e2f20';
-        const px = x * 16 + 4 + Math.floor(R() * 7), py = y * 16 + 4 + Math.floor(R() * 7);
-        g.fillRect(px, py, 2, 1); g.fillRect(px + 3, py + 2, 2, 1);
-      }
-    } else if (t === T.WATER) {
-      g.fillStyle = '#1f3f63';
-      g.fillRect(x * 16, y * 16, 16, 16);
-      dots(x, y, ['#2b5684', '#1a3555'], 10);
-      if (R() < 0.4) { g.fillStyle = '#5f8fbf'; g.fillRect(x * 16 + 3 + Math.floor(R() * 8), y * 16 + 3 + Math.floor(R() * 10), 4, 1); }
+      const cx = (x + 0.5) * K, cy = (y + 0.5) * K, gr = g.createRadialGradient(cx, cy, 0, cx, cy, K * 1.1);
+      gr.addColorStop(0, 'rgba(130,220,100,0.16)'); gr.addColorStop(1, 'rgba(130,220,100,0)');
+      g.fillStyle = gr; g.fillRect(cx - K * 1.1, cy - K * 1.1, K * 2.2, K * 2.2);
+      if (R() < 0.35) { g.fillStyle = pick(['#b8f27a', '#7ff0d4']); g.fillRect(x * K + R() * K, y * K + R() * K, 2, 2); }
     } else if (t === T.LITTER) {
-      grass(x, y);
-      dots(x, y, ['#8a5a2b', '#a8733a', '#6e4422', '#7a6a2a'], 9, 2);
-    } else {
-      grass(x, y);
+      for (let i = 0; i < 7; i++) {
+        g.fillStyle = pick(['#8a5a2b', '#a8733a', '#6e4422', '#9a7a32']);
+        g.fillRect(x * K + R() * (K - 4), y * K + R() * (K - 4), 4, 3);
+      }
     }
   }
-  // 树和石头最后画，允许略微溢出
+  // 兽径：连续的泥土小路
+  const isPath = (x, y) => inMap(x, y) && map[y * W + x] === T.PATH;
+  const pathLines = () => {
+    g.beginPath();
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (!isPath(x, y)) continue;
+      const cx = (x + 0.5) * K, cy = (y + 0.5) * K;
+      g.moveTo(cx, cy); g.lineTo(cx + 0.1, cy);
+      for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) {
+        if (!isPath(x + dx, y + dy)) continue;
+        if (dx && dy && (isPath(x + dx, y) || isPath(x, y + dy))) continue;
+        g.moveTo(cx, cy); g.lineTo(cx + dx * K, cy + dy * K);
+      }
+    }
+  };
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  pathLines(); g.strokeStyle = 'rgba(40,30,18,0.45)'; g.lineWidth = K * 1.0; g.stroke();
+  pathLines(); g.strokeStyle = '#5a432c'; g.lineWidth = K * 0.62; g.stroke();
+  pathLines(); g.strokeStyle = 'rgba(120,95,62,0.35)'; g.lineWidth = K * 0.25; g.stroke();
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (map[y * W + x] !== T.PATH) continue;
+    for (let i = 0; i < 4; i++) { g.fillStyle = pick(['#735a3e', '#4a3826', '#8a8278']); g.fillRect(x * K + R() * (K - 2), y * K + R() * (K - 2), 2, 2); }
+    if (R() < 0.15) { g.fillStyle = '#3a2c1c'; const px = x * K + 8 + R() * 14, py = y * K + 8 + R() * 14; g.fillRect(px, py, 4, 2); g.fillRect(px + 6, py + 4, 4, 2); }
+  }
+  // 水塘
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (map[y * W + x] === T.WATER) { g.fillStyle = '#13304a'; g.fillRect(x * K - 3, y * K - 3, K + 6, K + 6); }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (map[y * W + x] !== T.WATER) continue;
+    blobAt(x, y, 0.55, '#1d4466');
+    if (R() < 0.5) { g.fillStyle = 'rgba(140,200,240,0.45)'; g.fillRect(x * K + 6 + R() * 14, y * K + 6 + R() * 20, 8, 2); }
+  }
+  // 发光蕨（装饰）
+  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+    const t = map[y * W + x];
+    if ((t === T.GRASS || t === T.MOSS) && R() < 0.035) {
+      const h = 18 + R() * 8, w = h * IMG.fern.width / IMG.fern.height;
+      g.drawImage(IMG.fern, x * K + R() * (K - w), y * K + K - h, w, h);
+    }
+  }
+  // 障碍物：按行从上到下画，后画的压住前面的
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = map[y * W + x];
-    if (t === T.TREE) g.drawImage(SPR.tree, x * 16, y * 16);
-    else if (t === T.ROCK) g.drawImage(SPR.rock, x * 16, y * 16);
+    if (t === T.TREE) {
+      const edge = x < 2 || y < 2 || x >= W - 2 || y >= H - 2;
+      const img = !edge && R() < 0.2 ? IMG.moss_stump : IMG.dense_bush;
+      const w = (edge ? 50 : 44 + R() * 8), h = w * img.height / img.width;
+      g.drawImage(img, x * K + K / 2 - w / 2 + (R() - 0.5) * 4, y * K + K - h + 6, w, h);
+    } else if (t === T.ROCK) {
+      const w = 34 + R() * 6, h = w * IMG.moss_rock.height / IMG.moss_rock.width;
+      g.drawImage(IMG.moss_rock, x * K + K / 2 - w / 2, y * K + K - h + 3, w, h);
+    }
   }
   return c;
 }

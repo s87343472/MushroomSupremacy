@@ -1,5 +1,5 @@
 // 界面与流程
-import { buildSprites, SPR } from './sprites.js';
+import { loadAssets, IMG } from './sprites.js';
 import { STAGES } from './world.js';
 import { meta, saveMeta, TALENTS, talentCost, rank, buyTalent } from './meta.js';
 import * as game from './game.js';
@@ -7,9 +7,29 @@ import * as game from './game.js';
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle('hide', !on);
 
-buildSprites();
 game.setupCanvas($('game'));
-$('logo').getContext('2d').drawImage(SPR.mushroom, 0, 0);
+$('startBtn').disabled = true;
+$('startBtn').textContent = '加载中…';
+loadAssets(f => { $('startBtn').textContent = `加载中 ${Math.round(f * 100)}%`; }).then(() => {
+  $('startBtn').disabled = false;
+  $('startBtn').textContent = '开始';
+}).catch(e => { $('startBtn').textContent = '加载失败，请刷新'; console.error(e); });
+
+// ---------- 背景音乐 ----------
+const bgm = new Audio('assets/bgm_forest.mp3');
+bgm.loop = true; bgm.volume = 0.3;
+let muted = localStorage.getItem('mushroom_muted') === '1';
+function syncSound() {
+  bgm.muted = muted;
+  document.querySelectorAll('.soundBtn').forEach(b => { b.textContent = muted ? '音乐：关' : '音乐：开'; });
+}
+document.querySelectorAll('.soundBtn').forEach(b => b.addEventListener('click', () => {
+  muted = !muted;
+  try { localStorage.setItem('mushroom_muted', muted ? '1' : '0'); } catch (e) { /* 忽略 */ }
+  syncSound();
+  if (!muted) bgm.play().catch(() => {});
+}));
+syncSound();
 
 // ---------- 提示 ----------
 let toastT = 0;
@@ -61,6 +81,7 @@ $('againBtn').onclick = startRun;
 $('homeBtn').onclick = () => { show('end', false); show('title'); refreshTitle(); };
 
 function startRun() {
+  if (!muted) bgm.play().catch(() => {});
   ['title', 'end', 'talents', 'help'].forEach(id => show(id, false));
   game.newRun();
   enterSitePhase();
@@ -89,7 +110,7 @@ function enterSitePhase() {
 }
 
 function mark(i) {
-  [...$('siteBtns').children].forEach((b, k) => { b.style.borderColor = k === i + 1 ? '#ffe680' : ''; });
+  [...$('siteBtns').children].forEach((b, k) => { b.style.borderColor = k === i + 1 ? '#fbbf24' : ''; });
 }
 
 game.hooks.site = i => {
@@ -176,7 +197,7 @@ game.hooks.end = () => {
   if (G.win) meta.wins = (meta.wins || 0) + 1;
   saveMeta();
   $('endTitle').textContent = G.win ? '你称霸了整片魔法森林！' : '菌网枯萎了……';
-  $('endText').textContent = G.win ? '野猪王也成了你的养料。' : '孢子随风散开，下一次会长得更好。';
+  $('endText').textContent = G.win ? '森林守卫也成了你的养料。' : '孢子随风散开，下一次会长得更好。';
   const m = Math.floor(G.totalTime / 60), s = Math.floor(G.totalTime % 60);
   $('endTable').innerHTML = `
     <tr><td>到达关卡</td><td>${G.stage + 1} / ${STAGES.length}（${STAGES[G.stage].name}）</td></tr>

@@ -32,3 +32,4 @@ python3 -m http.server 8000
 - `js/world.js`：地图生成、关卡配置、寻路、地形绘制
 - `js/sprites.js`：像素贴图（字符画生成）
 - `js/meta.js`：局外天赋与本地存档
+- `assets/`：图片、字体、音乐（由 `tools/build_assets.py` 从原始高清素材缩小生成；Silkscreen 字体为 OFL 授权，见 `assets/OFL.txt`）

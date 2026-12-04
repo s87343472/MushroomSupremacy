@@ -8,68 +8,74 @@
 <meta name="theme-color" content="#0b0f14">
 <title>菌菇称霸记</title>
 <style>
+  @font-face { font-family: 'Silkscreen'; src: url('assets/Silkscreen-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+  @font-face { font-family: 'Silkscreen'; src: url('assets/Silkscreen-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+  :root { --panel: rgba(10,23,17,.93); --border: #38a169; --glow: #5eead4; --amber: #fbbf24; --cyan: #2dd4bf; --red: #f87171; --text: #ecfdf5; --muted: #99f6e4;
+    --font: 'Silkscreen', "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #05070c; color: #efe6d8;
-    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #050b08; color: var(--text); font-family: var(--font);
     user-select: none; -webkit-user-select: none; touch-action: none; overscroll-behavior: none; }
-  canvas { position: fixed; inset: 0; display: block; touch-action: none; image-rendering: pixelated; }
+  canvas { position: fixed; inset: 0; display: block; touch-action: none; }
   .hide { display: none !important; }
-  button { font: inherit; color: inherit; cursor: pointer; border: 2px solid #6b4fa0; background: #241a36;
-    border-radius: 6px; padding: 10px 16px; font-weight: bold; box-shadow: 0 3px 0 #120c1c; }
-  button:active { transform: translateY(2px); box-shadow: 0 1px 0 #120c1c; }
-  button.main { background: #6b3fb0; border-color: #b68cff; font-size: 18px; padding: 12px 22px; }
+  button { font: inherit; color: var(--text); cursor: pointer; border: 2px solid var(--border); background: #0f2a1d;
+    border-radius: 4px; padding: 10px 16px; font-weight: bold; box-shadow: 0 3px 0 #04130b, inset 0 0 0 1px rgba(94,234,212,.15); }
+  button:active { transform: translateY(2px); box-shadow: 0 1px 0 #04130b; }
+  button.main { background: linear-gradient(#14b8a6, #0f766e); border-color: #99f6e4; font-size: 18px; padding: 12px 22px; text-shadow: 0 2px 0 #064e3b; }
   button:disabled { opacity: .45; }
 
   .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 24px 18px calc(24px + env(safe-area-inset-bottom)); background: rgba(5,7,12,.82); z-index: 20; overflow-y: auto; touch-action: pan-y; }
-  .screen.solid { background: radial-gradient(ellipse at 50% 35%, #1e2a22 0%, #0a0f0c 70%); }
-  .panel { width: min(440px, 100%); background: #141019; border: 2px solid #4b3a6a; border-radius: 10px; padding: 18px; }
-  h1 { font-size: 34px; margin: 6px 0; letter-spacing: 4px; color: #e2c8ff; text-shadow: 0 3px 0 #3a2160; }
-  h2 { margin: 0 0 10px; font-size: 22px; color: #e2c8ff; }
+    padding: 24px 18px calc(24px + env(safe-area-inset-bottom)); background: rgba(3,10,7,.8); z-index: 20; overflow-y: auto; touch-action: pan-y; }
+  .screen.solid { background: radial-gradient(ellipse at 50% 30%, rgba(20,60,40,.55) 0%, rgba(3,10,7,.96) 70%), url('assets/mossy_floor.jpg') center / 380px; }
+  .panel { width: min(440px, 100%); background: var(--panel); border: 2px solid var(--border); border-radius: 6px; padding: 18px;
+    box-shadow: 0 0 0 2px #04130b, 0 0 18px rgba(94,234,212,.18), inset 0 0 0 1px rgba(94,234,212,.12); }
+  h1 { font-size: 36px; margin: 6px 0; letter-spacing: 4px; color: var(--amber); text-shadow: 0 3px 0 #7c2d12, 0 0 16px rgba(251,191,36,.35); }
+  h2 { margin: 0 0 10px; font-size: 20px; color: var(--amber); }
   p { line-height: 1.6; margin: 6px 0; }
-  .sub { color: #a9b8a0; font-size: 14px; text-align: center; }
+  b { color: var(--amber); }
+  .sub { color: var(--muted); font-size: 14px; text-align: center; }
   .col { display: flex; flex-direction: column; gap: 12px; align-items: stretch; width: min(300px, 100%); margin-top: 18px; }
-  .spores { color: #c8ff9a; font-weight: bold; }
-  #logo { width: 96px; height: 96px; image-rendering: pixelated; }
+  .spores { color: #bef264; font-weight: bold; }
+  #logo { width: 120px; height: 120px; object-fit: contain; filter: drop-shadow(0 0 16px rgba(232,121,249,.45)); animation: bob 2.4s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-6px); } }
 
-  #hud { position: fixed; left: 0; right: 0; top: 0; padding: calc(8px + env(safe-area-inset-top)) 10px 0; z-index: 10; pointer-events: none; }
+  #hud { position: fixed; left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); z-index: 10; pointer-events: none;
+    background: var(--panel); border: 2px solid var(--border); border-radius: 6px; padding: 8px 10px 6px; box-shadow: 0 0 0 2px #04130b; }
   .row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-  .bar { position: relative; flex: 1; height: 16px; background: #1a1220; border: 2px solid #000; border-radius: 4px; overflow: hidden; }
-  .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; }
-  .bar.hp i { background: linear-gradient(#ff7a6a, #c8382a); }
-  .bar.xp i { background: linear-gradient(#b8ff8a, #4ea83a); }
-  .bar span { position: absolute; inset: 0; font-size: 11px; line-height: 12px; text-align: center; text-shadow: 1px 1px 0 #000; }
-  .tag { font-size: 13px; font-weight: bold; background: rgba(0,0,0,.55); padding: 2px 7px; border-radius: 4px; white-space: nowrap; }
-  #stats { font-size: 12px; color: #cfc2e0; text-shadow: 1px 1px 0 #000; }
-  #hud button { pointer-events: auto; padding: 4px 10px; }
+  .bar { position: relative; flex: 1; height: 14px; background: #04130b; border: 1px solid #1f5136; border-radius: 2px; overflow: hidden; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; transition: width .15s; }
+  .bar.hp i { background: linear-gradient(#fb7185, #dc2626); }
+  .bar.xp i { background: linear-gradient(#5eead4, #0d9488); }
+  .bar span { position: absolute; inset: 0; font-size: 10px; line-height: 13px; text-align: center; text-shadow: 1px 1px 0 #000; }
+  .tag { font-size: 12px; font-weight: bold; color: var(--amber); white-space: nowrap; }
+  #stats { font-size: 11px; color: var(--muted); }
+  #hud button { pointer-events: auto; padding: 2px 9px; font-size: 13px; }
 
   #controls { position: fixed; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 10; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
-  #smokeBtn { width: 78px; height: 78px; border-radius: 50%; padding: 0; font-size: 13px; background: #3a2660; border-color: #b68cff; position: relative; overflow: hidden; }
-  #smokeBtn .cd { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.6); }
+  #smokeBtn { width: 78px; height: 78px; border-radius: 50%; padding: 0; font-size: 13px; background: radial-gradient(#7e22ce, #3b0764); border-color: #e879f9; position: relative; overflow: hidden;
+    box-shadow: 0 0 14px rgba(232,121,249,.45), 0 3px 0 #1e0638; }
+  #smokeBtn .cd { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.65); }
   #smokeBtn .lbl { position: relative; }
   .small { padding: 6px 10px; font-size: 13px; }
   #pick { display: flex; gap: 6px; }
 
-  #siteBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 12; padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
-    background: linear-gradient(transparent, rgba(5,7,12,.95) 25%); }
-  #siteBar .panel { margin: 0 auto; }
+  #siteBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 12; padding: 12px 10px calc(12px + env(safe-area-inset-bottom)); }
+  #siteBar .panel { margin: 0 auto; padding: 14px; }
 
-  #toast { position: fixed; left: 50%; top: calc(92px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 15; pointer-events: none;
-    background: rgba(20,14,30,.92); border: 2px solid #6b4fa0; border-radius: 8px; padding: 8px 14px; font-size: 14px; max-width: 90vw; text-align: center; transition: opacity .3s; }
+  #toast { position: fixed; left: 50%; top: calc(98px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 15; pointer-events: none;
+    background: var(--panel); border: 2px solid var(--amber); color: #fde68a; border-radius: 4px; padding: 8px 14px; font-size: 14px; max-width: 90vw; text-align: center; transition: opacity .3s; }
 
   .cards { display: flex; flex-direction: column; gap: 10px; width: min(420px, 100%); }
-  .card { text-align: left; padding: 12px 14px; background: #1d1529; border-color: #7a5ab8; }
-  .card b { display: block; font-size: 17px; color: #f0dcff; margin-bottom: 4px; }
-  .card span { font-size: 14px; color: #c9bfd8; font-weight: normal; }
+  .card { text-align: left; padding: 12px 14px; background: var(--panel); border-color: var(--glow); }
+  .card b { display: block; font-size: 17px; margin-bottom: 4px; }
+  .card span { font-size: 14px; color: var(--muted); font-weight: normal; }
 
-  .talent { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #2c2238; }
+  .talent { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #1f5136; }
   .talent div { flex: 1; }
-  .talent b { color: #f0dcff; }
-  .talent small { color: #a99cbc; display: block; }
+  .talent small { color: var(--muted); display: block; }
   .talent button { padding: 6px 10px; font-size: 13px; }
-  .pips { color: #c8ff9a; font-size: 12px; }
+  .pips { color: #bef264; font-size: 12px; }
   table { width: 100%; border-collapse: collapse; margin: 8px 0; }
-  td { padding: 4px 0; } td:last-child { text-align: right; font-weight: bold; }
+  td { padding: 4px 0; } td:last-child { text-align: right; font-weight: bold; color: var(--amber); }
 </style>
 </head>
 <body>
@@ -111,7 +117,7 @@
 <div id="toast" style="opacity:0"></div>
 
 <div id="title" class="screen solid">
-  <canvas id="logo" width="16" height="16"></canvas>
+  <img id="logo" src="assets/mushroom_player.png" alt="">
   <h1>菌菇称霸记</h1>
   <p class="sub">一颗孢子，一张菌网，一整片魔法森林</p>
   <p class="sub">孢子：<span class="spores" id="titleSpores">0</span></p>
@@ -119,6 +125,7 @@
     <button class="main" id="startBtn">开始</button>
     <button id="talentBtn">天赋</button>
     <button id="helpBtn">怎么玩</button>
+    <button class="soundBtn">音乐：开</button>
   </div>
 </div>
 
@@ -129,7 +136,7 @@
     <p>从蘑菇或已有的菌丝上按住拖动，松手后菌丝朝那个方向生长。每分裂一次都要扣生命。菌丝碰到落叶、腐木、尸体会自动缠住吸收，给你经验和生命。</p>
     <p>只有菌丝覆盖的地方是亮的。路过的生物可能发现你的菌丝，顺着菌丝一路啃到本体。苔藓上的菌丝更隐蔽，兽径上的最显眼。</p>
     <p>升级时三选一。到了中后期拿到“捕食菌丝”，就能缠住踩上来的活物吸干它们。</p>
-    <p>一局三关：撑到每关时间结束就进入下一关，最后一关击倒野猪王或撑到最后即可称霸。不管输赢都会获得孢子，用来点天赋。</p>
+    <p>一局三关：撑到每关时间结束就进入下一关，最后一关击倒森林守卫或撑到最后即可称霸。不管输赢都会获得孢子，用来点天赋。</p>
     <p class="sub">单指拖空地移动视角，双指缩放；电脑上用鼠标拖动和滚轮。</p>
     <button class="main" style="width:100%;margin-top:10px" data-close>知道了</button>
   </div>
@@ -164,6 +171,7 @@
     <div class="col" style="margin:14px auto 0">
       <button class="main" id="resumeBtn">继续</button>
       <button id="helpBtn2">怎么玩</button>
+      <button class="soundBtn">音乐：开</button>
       <button id="quitBtn">放弃本局</button>
     </div>
   </div>
