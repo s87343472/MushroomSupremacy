@@ -1,0 +1,997 @@
+// 核心玩法：菌丝网络、迷雾、食物、怪物、关卡流程、渲染、输入
+import { W, H, T, STAGES, blocked, inMap, generate, findPath, paintTerrain, rng } from './world.js';
+import { SPR } from './sprites.js';
+import { rank } from './meta.js';
+
+export const hooks = { toast() {}, levelUp() {}, stageClear() {}, end() {}, site() {} };
+export let G = null;
+
+let R = Math.random;
+let canvas, ctx, dpr = 1, vw = 0, vh = 0;
+let fogCanvas, fogCtx, fogImg;
+
+export function needExp(lv) { return Math.round(12 + 9 * Math.pow(lv, 1.42)); }
+
+// ---------- 数据表 ----------
+const FOOD = {
+  leaves: { name: '落叶堆', nut: 14, rate: 1, r: 0.45 },
+  log: { name: '腐木', nut: 46, rate: 0.7, r: 0.6 },
+  dbeetle: { name: '甲虫尸体', nut: 26, rate: 1, r: 0.45, skill: ['shell', 0.15] },
+  mouse: { name: '死老鼠', nut: 50, rate: 1, r: 0.45 },
+  bird: { name: '死雀', nut: 55, rate: 1, r: 0.45, skill: ['glow', 0.2] },
+  crystal: { name: '腐殖晶石', nut: 30, rate: 0.8, r: 0.4, skill: ['poison', 0.2] },
+  dew: { name: '露珠', nut: 8, rate: 1.5, r: 0.35, skill: ['dew', 0.3] },
+};
+
+const MT = {
+  ant: { name: '兵蚁', hp: 10, speed: 1.7, tier: 1, sense: 2.6, notice: 0.3, chew: 0.45, bite: 3, biteCd: 1, cut: 4, nut: 18 },
+  beetle: { name: '步甲', hp: 28, speed: 1.15, tier: 2, sense: 3, notice: 0.32, chew: 0.6, bite: 6, biteCd: 1.1, nut: 40, roam: true },
+  slug: { name: '巨蛞蝓', hp: 50, speed: 0.6, tier: 3, sense: 3.8, notice: 0.5, chew: 0.35, bite: 10, biteCd: 1.3, nut: 70, roam: true },
+  boar: { name: '野猪王', hp: 260, speed: 1.2, tier: 5, sense: 99, notice: 1, chew: 0, bite: 12, biteCd: 1.2, nut: 200, boss: true },
+};
+
+export const UPGRADES = [
+  { id: 'hp', name: '厚实菌盖', desc: '生命上限 +20，并回复 20', max: 8, apply: P => { P.maxHp += 20; P.hp += 20; } },
+  { id: 'grow', name: '疾速生长', desc: '菌丝生长速度 +25%', max: 5, apply: P => { P.grow *= 1.25; } },
+  { id: 'reach', name: '长程菌丝', desc: '菌丝长度 +1.5 格', max: 5, apply: P => { P.reach += 1.5; } },
+  { id: 'cost', name: '节约分裂', desc: '分裂消耗 -1.5 生命', max: 3, apply: P => { P.cost = Math.max(2, P.cost - 1.5); } },
+  { id: 'stealth', name: '潜伏', desc: '隐蔽 +10%，更难被发现', max: 5, apply: P => { P.stealth = Math.min(0.8, P.stealth + 0.1); } },
+  { id: 'absorb', name: '高效分解', desc: '吸收速度 +30%', max: 5, apply: P => { P.absorb *= 1.3; } },
+  { id: 'regen', name: '自愈', desc: '每秒回复 0.4 生命', max: 4, apply: P => { P.regen += 0.4; } },
+  { id: 'sight', name: '菌丝感知', desc: '视野半径 +1', max: 3, apply: P => { P.sight += 1; } },
+  { id: 'poison', name: '毒菌丝', desc: '啃食菌丝的生物会中毒掉血', max: 2, minLv: 2, apply: P => { P.poison += 1; } },
+  { id: 'precise', name: '精准生长', desc: '菌丝停在你松手的位置，不再一路长到底', max: 1, minLv: 3, apply: P => { P.precise = true; } },
+  { id: 'bind', name: '捕食菌丝', desc: '菌丝缠住踩上来的活物并慢慢吸干（缠绕力 +1）', max: 5, minLv: 4, apply: P => { P.bind += 1; } },
+  { id: 'split', name: '多重分裂', desc: '一次能放出的菌丝 +1 根（放之前可选根数）', max: 2, minLv: 5, req: P => P.precise, apply: P => { P.maxSplit += 1; } },
+  { id: 'cord', name: '菌索', desc: '解锁粗壮菌索：消耗翻倍，很难被啃断，缠绕力额外 +1', max: 1, minLv: 6, apply: P => { P.cordUnlocked = true; } },
+  { id: 'smoke', name: '浓烟孢子', desc: '孢子烟雾冷却 -20%，范围 +2', max: 3, apply: P => { P.smokeCd *= 0.8; P.smokeR += 2; } },
+];
+
+const SKILLS = {
+  shell: { name: '甲壳', desc: '本体受到的伤害 -30%', apply: P => { P.armor = Math.min(0.6, P.armor + 0.3); } },
+  dew: { name: '露珠护盾', desc: '抵挡一次啃咬，30 秒后恢复', apply: P => { P.dew = true; P.shield = true; } },
+  glow: { name: '夜光菌丝', desc: '视野 +1，吸收 +15%', apply: P => { P.sight += 1; P.absorb *= 1.15; } },
+  poison: { name: '毒菌丝', desc: '啃食菌丝的生物会中毒掉血', apply: P => { P.poison += 1; } },
+};
+
+// ---------- 局与关卡 ----------
+export function newRun() {
+  const P = {
+    maxHp: 50 + rank('hp') * 8, hp: 0,
+    cost: 6 - rank('cost') * 0.5,
+    grow: 1.5 * (1 + rank('grow') * 0.08),
+    reach: 5 + rank('reach') * 0.5,
+    sight: 2.5,
+    absorb: 2.6 * (1 + rank('absorb') * 0.08),
+    stealth: rank('stealth') * 0.04,
+    regen: 0, bind: 0, poison: 0, armor: 0,
+    smokeCd: 30 * (1 - rank('smoke') * 0.08), smokeR: 5,
+    precise: false, maxSplit: 1, cordUnlocked: false,
+    dew: false, shield: false, shieldT: 0,
+    level: 1, exp: 0, kills: 0, taken: {}, skills: [],
+  };
+  P.hp = P.maxHp;
+  G = { P, stage: 0, totalTime: 0, pendingLv: 0, modal: false, paused: false, over: false, S: null, split: 1, grade: 1, win: false };
+  startStage(0);
+}
+
+export function startStage(i) {
+  G.stage = i;
+  const cfg = STAGES[i];
+  const seed = (Math.random() * 1e9) | 0;
+  const nSites = 4 + rank('sites');
+  const w = generate(seed, cfg, nSites);
+  R = rng(seed ^ 0x9e3779b9);
+  const S = {
+    cfg, map: w.map, loops: w.loops, sites: w.sites,
+    terrain: paintTerrain(w.map, seed),
+    phase: 'site', time: 0,
+    explored: new Uint8Array(W * H), lit: new Uint8Array(W * H),
+    pathDist: pathDistance(w.map),
+    nodes: [], grid: Array.from({ length: W * H }, () => []), branches: [],
+    foods: [], monsters: [], parts: [], floaters: [],
+    lightDirty: true, fogDirty: true,
+    foodT: 0, antT: 0, bi: 0, si: 0, bossOut: false, smokeT: 0,
+    aim: null, sel: -1, chewMsgT: 0,
+  };
+  G.S = S;
+  fogCanvas = document.createElement('canvas');
+  fogCanvas.width = W; fogCanvas.height = H;
+  fogCtx = fogCanvas.getContext('2d');
+  fogImg = fogCtx.createImageData(W, H);
+  for (let k = 0; k < cfg.food; k++) spawnFood(true);
+  // 每个落点附近至少有两处食物，选点只在“多与险”之间取舍
+  for (const st of S.sites) {
+    let have = S.foods.filter(f => Math.hypot(f.x - st.x - 0.5, f.y - st.y - 0.5) <= 6).length;
+    for (let t = 0; t < 40 && have < 2; t++) {
+      const a = R() * Math.PI * 2, d = 2.5 + R() * 3.5;
+      const x = Math.floor(st.x + 0.5 + Math.cos(a) * d), y = Math.floor(st.y + 0.5 + Math.sin(a) * d);
+      if (!inMap(x, y) || blocked(S.map[y * W + x])) continue;
+      const type = R() < 0.6 ? 'leaves' : 'dew', F = FOOD[type];
+      S.foods.push({ type, spr: type, name: F.name, x: x + 0.5, y: y + 0.5, nut: F.nut, max: F.nut, rate: F.rate, r: F.r, skill: F.skill, anchor: -1, seen: false, sparkT: 0 });
+      have++;
+    }
+  }
+  for (const s of S.sites) reveal(s.x + 0.5, s.y + 0.5, 7);
+  updateFog();
+  fitMap();
+}
+
+function pathDistance(map) {
+  const d = new Int16Array(W * H).fill(999);
+  const q = [];
+  for (let i = 0; i < W * H; i++) if (map[i] === T.PATH) { d[i] = 0; q.push(i); }
+  for (let h = 0; h < q.length; h++) {
+    const c = q[h], x = c % W, y = (c / W) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (!inMap(nx, ny)) continue;
+      const n = ny * W + nx;
+      if (d[n] > d[c] + 1) { d[n] = d[c] + 1; q.push(n); }
+    }
+  }
+  return d;
+}
+
+function reveal(x, y, r) {
+  const S = G.S;
+  for (let ty = Math.floor(y - r); ty <= y + r; ty++) for (let tx = Math.floor(x - r); tx <= x + r; tx++) {
+    if (!inMap(tx, ty)) continue;
+    if (Math.hypot(tx + 0.5 - x, ty + 0.5 - y) <= r) S.explored[ty * W + tx] = 1;
+  }
+  for (const f of S.foods) if (Math.hypot(f.x - x, f.y - y) <= r) f.seen = true;
+}
+
+export function siteInfo(i) {
+  const S = G.S, s = S.sites[i];
+  let food = 0, moss = 0, cells = 0, near = 999;
+  for (const f of S.foods) if (Math.hypot(f.x - s.x - 0.5, f.y - s.y - 0.5) <= 6) food++;
+  for (let y = s.y - 6; y <= s.y + 6; y++) for (let x = s.x - 6; x <= s.x + 6; x++) {
+    if (!inMap(x, y) || Math.hypot(x - s.x, y - s.y) > 6) continue;
+    const t = S.map[y * W + x];
+    if (blocked(t)) continue;
+    cells++;
+    if (t === T.MOSS) moss++;
+    if (t === T.PATH) near = Math.min(near, Math.round(Math.hypot(x - s.x, y - s.y)));
+  }
+  return { food, moss: Math.round(moss / Math.max(1, cells) * 100), near };
+}
+
+export function selectSite(i) { G.S.sel = i; }
+
+export function rootAt(i) {
+  const S = G.S, s = S.sites[i];
+  S.phase = 'play';
+  S.time = 0;
+  S.sel = -1;
+  addNode(s.x + 0.5, s.y + 0.5, -1, 1);
+  const sp = S.cfg.spawn;
+  for (let k = 0; k < sp.ant0; k++) spawnMonster('ant');
+  for (let k = 0; k < sp.beetle0; k++) spawnMonster('beetle');
+  for (let k = 0; k < sp.slug0; k++) spawnMonster('slug');
+  G.cam = { x: s.x + 0.5, y: s.y + 0.5 };
+  G.zoom = defaultZoom();
+  S.lightDirty = true;
+}
+
+// ---------- 菌丝 ----------
+function addNode(x, y, parent, grade) {
+  const S = G.S;
+  const n = { i: S.nodes.length, x, y, parent, grade, alive: true, wither: 0, born: S.time, children: [] };
+  S.nodes.push(n);
+  if (parent >= 0) S.nodes[parent].children.push(n.i);
+  S.grid[Math.floor(y) * W + Math.floor(x)].push(n.i);
+  S.lightDirty = true;
+  return n;
+}
+
+function removeFromGrid(n) {
+  const cell = G.S.grid[Math.floor(n.y) * W + Math.floor(n.x)];
+  const k = cell.indexOf(n.i);
+  if (k >= 0) cell.splice(k, 1);
+}
+
+const live = n => n && n.alive && n.wither <= 0;
+
+function killNode(n, chewed) {
+  const S = G.S;
+  if (!n.alive || n.i === 0) return;
+  n.alive = false;
+  removeFromGrid(n);
+  if (chewed) {
+    damageCore(1, null, true);
+    burst(n.x, n.y, '#ff6a5a', 6);
+    if (S.chewMsgT <= 0) { hooks.toast('菌丝被啃断了！'); S.chewMsgT = 6; }
+  }
+  // 断开的下游菌丝开始枯萎
+  const st = [...n.children];
+  while (st.length) {
+    const c = S.nodes[st.pop()];
+    if (c.alive && c.wither <= 0) { c.wither = 2.5; for (const k of c.children) st.push(k); }
+  }
+  S.branches = S.branches.filter(b => live(S.nodes[b.last]));
+  S.lightDirty = true;
+}
+
+function rayEnd(x, y, dx, dy, len) {
+  const S = G.S;
+  let px = x, py = y, d = 0, hit = false;
+  while (d + 0.5 <= len + 1e-6) {
+    const nx = px + dx * 0.5, ny = py + dy * 0.5;
+    const tx = Math.floor(nx), ty = Math.floor(ny);
+    if (!inMap(tx, ty) || blocked(S.map[ty * W + tx])) { hit = true; break; }
+    px = nx; py = ny; d += 0.5;
+  }
+  return { x: px, y: py, len: d, hit };
+}
+
+// 预览：按当前能力算出本次要长出的几条菌丝
+export function planBranches(from, tx, ty) {
+  const P = G.P;
+  const dx = tx - from.x, dy = ty - from.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 0.6) return null;
+  const base = Math.atan2(dy, dx);
+  const n = Math.min(G.split, P.maxSplit);
+  const offs = n === 1 ? [0] : n === 2 ? [-0.22, 0.22] : [-0.38, 0, 0.38];
+  const len = P.precise ? Math.min(dist, P.reach) : P.reach;
+  const grade = P.cordUnlocked ? G.grade : 1;
+  const cost = P.cost * (grade === 2 ? 2 : 1) * n;
+  const rays = offs.map(o => {
+    const a = base + o;
+    return { dx: Math.cos(a), dy: Math.sin(a), ...rayEnd(from.x, from.y, Math.cos(a), Math.sin(a), len) };
+  });
+  return { rays, cost, grade, ok: P.hp > cost && rays.some(r => r.len >= 0.5) };
+}
+
+export function __start(a,b,c){ return startBranches(a,b,c); }
+function startBranches(from, tx, ty) {
+  const S = G.S, P = G.P;
+  const plan = planBranches(from, tx, ty);
+  if (!plan) return;
+  if (!plan.ok) { hooks.toast(P.hp <= plan.cost ? '生命不足，无法分裂菌丝' : '这个方向长不过去'); return; }
+  P.hp -= plan.cost;
+  floater(from.x, from.y - 0.6, '-' + fmt(plan.cost), '#ff8a7a');
+  for (const r of plan.rays) {
+    if (r.len < 0.5) continue;
+    S.branches.push({ last: from.i, x: from.x, y: from.y, dx: r.dx, dy: r.dy, remain: r.len, acc: 0, grade: plan.grade });
+  }
+}
+
+function growBranches(dt) {
+  const S = G.S, P = G.P;
+  for (const b of S.branches) {
+    const t = S.map[Math.floor(b.y) * W + Math.floor(b.x)];
+    const mod = t === T.MOSS ? 1.3 : t === T.LITTER ? 1.1 : 1;
+    b.acc += P.grow * mod * dt * (b.grade === 2 ? 0.8 : 1);
+    while (b.acc >= 0.5 && b.remain > 0) {
+      b.acc -= 0.5;
+      const nx = b.x + b.dx * 0.5, ny = b.y + b.dy * 0.5;
+      const tx = Math.floor(nx), ty = Math.floor(ny);
+      if (!inMap(tx, ty) || blocked(S.map[ty * W + tx])) { b.remain = 0; break; }
+      const n = addNode(nx, ny, b.last, b.grade);
+      b.last = n.i; b.x = nx; b.y = ny; b.remain -= 0.5;
+    }
+  }
+  S.branches = S.branches.filter(b => b.remain > 0);
+}
+
+function nearestNode(x, y, r) {
+  const S = G.S;
+  let best = null, bd = r;
+  for (let ty = Math.floor(y - r); ty <= y + r; ty++) for (let tx = Math.floor(x - r); tx <= x + r; tx++) {
+    if (!inMap(tx, ty)) continue;
+    for (const i of S.grid[ty * W + tx]) {
+      const n = S.nodes[i];
+      if (!live(n)) continue;
+      const d = Math.hypot(n.x - x, n.y - y);
+      if (d < bd) { bd = d; best = n; }
+    }
+  }
+  return best;
+}
+
+function computeLight() {
+  const S = G.S, P = G.P;
+  S.lit.fill(0);
+  for (const n of S.nodes) {
+    if (!live(n)) continue;
+    const r = n.i === 0 ? P.sight + 1.5 : P.sight;
+    for (let ty = Math.floor(n.y - r); ty <= n.y + r; ty++) for (let tx = Math.floor(n.x - r); tx <= n.x + r; tx++) {
+      if (!inMap(tx, ty)) continue;
+      const k = ty * W + tx;
+      if (S.lit[k]) continue;
+      if ((tx + 0.5 - n.x) ** 2 + (ty + 0.5 - n.y) ** 2 <= r * r) { S.lit[k] = 1; S.explored[k] = 1; }
+    }
+  }
+  for (const f of S.foods) if (S.lit[Math.floor(f.y) * W + Math.floor(f.x)]) f.seen = true;
+  S.lightDirty = false;
+  updateFog();
+}
+
+function updateFog() {
+  const S = G.S, d = fogImg.data;
+  for (let k = 0; k < W * H; k++) {
+    d[k * 4] = 5; d[k * 4 + 1] = 7; d[k * 4 + 2] = 12;
+    d[k * 4 + 3] = S.lit[k] ? 0 : S.explored[k] ? 125 : 250;
+  }
+  fogCtx.putImageData(fogImg, 0, 0);
+}
+
+// ---------- 食物 ----------
+function spawnFood(initial) {
+  const S = G.S, w = S.cfg.foodW;
+  let sum = 0;
+  for (const k in w) sum += w[k];
+  let r = R() * sum, type = 'leaves';
+  for (const k in w) { r -= w[k]; if (r <= 0) { type = k; break; } }
+  for (let t = 0; t < 60; t++) {
+    const x = 2 + Math.floor(R() * (W - 4)), y = 2 + Math.floor(R() * (H - 4));
+    const k = y * W + x;
+    if (blocked(S.map[k])) continue;
+    if (S.pathDist[k] > 3 && R() < 0.45) continue; // 兽径附近食物更多
+    const fx = x + 0.2 + R() * 0.6, fy = y + 0.2 + R() * 0.6;
+    if (S.foods.some(f => Math.hypot(f.x - fx, f.y - fy) < 1.2)) continue;
+    const F = FOOD[type];
+    S.foods.push({ type, spr: type, name: F.name, x: fx, y: fy, nut: F.nut, max: F.nut, rate: F.rate, r: F.r, skill: F.skill, anchor: -1, seen: !initial && !!S.lit[k], sparkT: 0 });
+    return;
+  }
+}
+
+function absorbFood(dt) {
+  const S = G.S, P = G.P;
+  for (const f of S.foods) {
+    if (f.anchor < 0 || !live(S.nodes[f.anchor])) {
+      f.anchor = -1;
+      const n = nearestNode(f.x, f.y, f.r + 0.4);
+      if (n) f.anchor = n.i;
+    }
+    if (f.anchor < 0) continue;
+    const amt = Math.min(f.nut, P.absorb * f.rate * dt);
+    f.nut -= amt;
+    gainExp(amt);
+    heal(amt * 0.5);
+    f.sparkT -= dt;
+    if (f.sparkT <= 0) {
+      f.sparkT = 0.18;
+      S.parts.push({ x: f.x + (R() - 0.5) * 0.6, y: f.y + (R() - 0.5) * 0.4, vx: 0, vy: -0.6, life: 0.8, max: 0.8, col: '#9dff8a', size: 1 });
+    }
+    if (f.nut <= 0) {
+      f.dead = true;
+      burst(f.x, f.y, '#c8ff9a', 8);
+      if (f.skill && R() < f.skill[1]) grantSkill(f.skill[0]);
+    }
+  }
+  S.foods = S.foods.filter(f => !f.dead);
+}
+
+function grantSkill(id) {
+  const P = G.P, s = SKILLS[id];
+  s.apply(P);
+  P.skills.push(s.name);
+  hooks.toast('获得特殊能力：' + s.name + '（' + s.desc + '）', 4);
+}
+
+function gainExp(a) {
+  const P = G.P;
+  P.exp += a;
+  while (P.exp >= needExp(P.level)) {
+    P.exp -= needExp(P.level);
+    P.level++;
+    G.pendingLv++;
+  }
+}
+
+function heal(a) { const P = G.P; P.hp = Math.min(P.maxHp, P.hp + a); }
+
+function damageCore(dmg, m, silent) {
+  const P = G.P, S = G.S;
+  if (!silent && P.shield) {
+    P.shield = false; P.shieldT = 30;
+    if (m) m.stun = 1.5;
+    hooks.toast('露珠护盾挡下了一次啃咬');
+    burst(S.nodes[0].x, S.nodes[0].y, '#8fd8ff', 12);
+    return;
+  }
+  const d = dmg * (silent ? 1 : 1 - P.armor);
+  P.hp -= d;
+  if (!silent) { floater(S.nodes[0].x, S.nodes[0].y - 0.8, '-' + fmt(d), '#ff5a4a'); G.hurtT = 0.3; }
+}
+
+// ---------- 升级 ----------
+export function pickUpgrades(k) {
+  const P = G.P;
+  const pool = UPGRADES.filter(u => (P.taken[u.id] || 0) < u.max && (!u.minLv || P.level >= u.minLv) && (!u.req || u.req(P)));
+  const out = [];
+  while (out.length < k && pool.length) {
+    const i = Math.floor(R() * pool.length);
+    out.push(pool.splice(i, 1)[0]);
+  }
+  return out;
+}
+
+export function chooseUpgrade(u) {
+  const P = G.P;
+  u.apply(P);
+  P.taken[u.id] = (P.taken[u.id] || 0) + 1;
+  P.hp = Math.min(P.hp, P.maxHp);
+  G.pendingLv--;
+  G.S.lightDirty = true;
+}
+
+// ---------- 怪物 ----------
+function spawnMonster(type) {
+  const S = G.S, mt = MT[type];
+  const core = S.nodes[0];
+  const m = {
+    type, x: 0, y: 0, hp: mt.hp, maxHp: mt.hp, state: 'patrol', loop: null, li: 0, dir: R() < 0.5 ? 1 : -1,
+    path: null, wait: 0, noticeT: R() * 0.4, anim: R() * 2, face: 1, stun: 0, chews: 0, target: null,
+    biteT: 0, bindCheck: 0, bound: false, held: false, power: 0, flash: 0, poisonT: 0, alertT: 0, repath: 0,
+  };
+  if (type === 'ant' && S.loops.length) {
+    for (let t = 0; t < 20; t++) {
+      m.loop = S.loops[Math.floor(R() * S.loops.length)];
+      m.li = Math.floor(R() * m.loop.length);
+      const p = m.loop[m.li];
+      m.x = p[0] + 0.5; m.y = p[1] + 0.5;
+      if (!core || Math.hypot(m.x - core.x, m.y - core.y) > 7) break;
+    }
+  } else {
+    let best = null, bd = -1;
+    for (let t = 0; t < (mt.boss ? 300 : 80); t++) {
+      const x = 3 + Math.floor(R() * (W - 6)), y = 3 + Math.floor(R() * (H - 6));
+      if (blocked(S.map[y * W + x]) || S.lit[y * W + x]) continue;
+      const d = core ? Math.hypot(x - core.x, y - core.y) : 99;
+      if (mt.boss) { if (d > bd) { bd = d; best = [x, y]; } continue; }
+      if (d >= 14) { best = [x, y]; break; }
+    }
+    if (!best) return;
+    m.x = best[0] + 0.5; m.y = best[1] + 0.5;
+    if (mt.boss) m.state = 'hunt';
+  }
+  S.monsters.push(m);
+}
+
+function moveTo(m, tx, ty, sp, dt) {
+  const dx = tx - m.x, dy = ty - m.y, d = Math.hypot(dx, dy);
+  if (Math.abs(dx) > 0.05) m.face = dx > 0 ? 1 : -1;
+  if (d <= sp * dt) { m.x = tx; m.y = ty; return true; }
+  m.x += dx / d * sp * dt; m.y += dy / d * sp * dt;
+  return false;
+}
+
+function moveAlong(m, sp, dt) {
+  if (!m.path || !m.path.length) return true;
+  const p = m.path[0];
+  if (moveTo(m, p[0], p[1], sp, dt)) m.path.shift();
+  return !m.path.length;
+}
+
+function terrainNotice(t) { return t === T.MOSS ? 0.45 : t === T.LITTER ? 0.75 : t === T.PATH ? 1.8 : 1; }
+
+function tryNotice(m) {
+  const S = G.S, P = G.P, mt = MT[m.type];
+  const n = nearestNode(m.x, m.y, mt.sense);
+  if (!n) return;
+  const d = Math.hypot(n.x - m.x, n.y - m.y);
+  let p = mt.notice * (1 - P.stealth) * terrainNotice(S.map[Math.floor(n.y) * W + Math.floor(n.x)]) * (1 - d / mt.sense * 0.6);
+  if (S.time - n.born < 2) p *= 1.4;
+  if (n.i === 0) p *= 1.3 + P.level * 0.03;
+  if (R() < p) {
+    m.state = 'alert'; m.alertT = 0.8; m.target = n;
+  }
+}
+
+function retarget(m) {
+  const n = nearestNode(m.x, m.y, 2);
+  if (n) { m.target = n; m.state = 'chase'; m.path = [[n.x, n.y]]; }
+  else goReturn(m);
+}
+
+function goReturn(m) {
+  m.state = 'return'; m.target = null; m.chews = 0;
+  if (m.loop) {
+    let bi = 0, bd = 1e9;
+    for (let i = 0; i < m.loop.length; i += 2) {
+      const d = Math.hypot(m.loop[i][0] + 0.5 - m.x, m.loop[i][1] + 0.5 - m.y);
+      if (d < bd) { bd = d; bi = i; }
+    }
+    m.li = bi;
+    m.path = findPath(G.S.map, m.x, m.y, m.loop[bi][0] + 0.5, m.loop[bi][1] + 0.5) || [];
+  } else m.path = [];
+}
+
+function checkBind(m) {
+  const P = G.P;
+  m.bound = false; m.power = 0;
+  if (P.bind <= 0) return;
+  const n = nearestNode(m.x, m.y, 0.6);
+  if (!n || n.i === 0) return;
+  m.bound = true;
+  m.power = P.bind + (n.grade === 2 ? 1 : 0);
+}
+
+function damageMon(m, d) {
+  m.hp -= d;
+  if (m.hp <= 0 && !m.dead) killMonster(m);
+}
+
+function killMonster(m) {
+  const S = G.S, mt = MT[m.type];
+  m.dead = true;
+  G.P.kills++;
+  burst(m.x, m.y, '#e0c0ff', 14);
+  S.foods.push({ type: 'corpse', spr: m.type + '_dead', name: mt.name + '尸体', x: m.x, y: m.y, nut: mt.nut, max: mt.nut, rate: 1.2, r: 0.6, anchor: -1, seen: true, sparkT: 0 });
+  if (mt.boss) { hooks.toast('野猪王倒下了！整片森林都在你的菌丝之下。', 5); G.bossDown = true; }
+}
+
+function updateMonster(m, dt) {
+  const S = G.S, P = G.P, mt = MT[m.type];
+  m.anim += dt;
+  if (m.flash > 0) m.flash -= dt;
+  if (m.poisonT > 0) { m.poisonT -= dt; damageMon(m, 2.5 * P.poison * dt); if (m.dead) return; }
+  if (m.stun > 0) { m.stun -= dt; return; }
+  m.bindCheck -= dt;
+  if (m.bindCheck <= 0) { m.bindCheck = 0.25; checkBind(m); }
+  let spMul = 1;
+  m.held = false;
+  if (m.bound) {
+    const d = m.power * 4 * dt;
+    damageMon(m, d);
+    gainExp(d * 0.6); heal(d * 0.4);
+    if (m.dead) return;
+    if (R() < dt * 6) S.parts.push({ x: m.x + (R() - 0.5) * 0.5, y: m.y, vx: 0, vy: -0.5, life: 0.6, max: 0.6, col: '#c79bff', size: 1 });
+    if (m.power >= mt.tier) { m.held = true; return; }
+    spMul = Math.max(0.25, 1 - m.power / mt.tier * 0.7);
+  }
+  const sp = mt.speed * spMul;
+  const core = S.nodes[0];
+
+  if (mt.boss) {
+    m.repath -= dt;
+    const dc = Math.hypot(core.x - m.x, core.y - m.y);
+    if (dc < 1) { m.biteT -= dt; if (m.biteT <= 0) { m.biteT = mt.biteCd; damageCore(mt.bite, m); } return; }
+    if (m.repath <= 0 || !m.path || !m.path.length) { m.repath = 2; m.path = findPath(S.map, m.x, m.y, core.x, core.y) || []; m.path.push([core.x, core.y]); }
+    moveAlong(m, sp, dt);
+    for (const n of [nearestNode(m.x, m.y, 0.6)]) if (n && n.i !== 0) killNode(n, true); // 践踏菌丝
+    return;
+  }
+
+  switch (m.state) {
+    case 'patrol':
+    case 'return': {
+      m.noticeT -= dt;
+      if (m.noticeT <= 0) { m.noticeT = 0.4; tryNotice(m); if (m.state === 'alert') break; }
+      if (m.state === 'return') {
+        if (moveAlong(m, sp * 0.8, dt)) { m.state = 'patrol'; m.path = null; }
+        break;
+      }
+      if (m.loop) {
+        const p = m.loop[m.li];
+        if (moveTo(m, p[0] + 0.5, p[1] + 0.5, sp * 0.7, dt)) m.li = (m.li + m.dir + m.loop.length) % m.loop.length;
+      } else {
+        if (!m.path || !m.path.length) {
+          m.wait -= dt;
+          if (m.wait <= 0) {
+            m.wait = 1 + R() * 2.5;
+            const tx = m.x + (R() - 0.5) * 20, ty = m.y + (R() - 0.5) * 20;
+            if (inMap(Math.floor(tx), Math.floor(ty)) && !blocked(S.map[Math.floor(ty) * W + Math.floor(tx)])) m.path = findPath(S.map, m.x, m.y, tx, ty) || [];
+          }
+        } else moveAlong(m, sp * 0.6, dt);
+      }
+      break;
+    }
+    case 'alert':
+      m.alertT -= dt;
+      if (m.alertT <= 0) {
+        if (!live(m.target)) { retarget(m); break; }
+        m.path = findPath(S.map, m.x, m.y, m.target.x, m.target.y);
+        if (!m.path) { goReturn(m); break; }
+        m.path.push([m.target.x, m.target.y]);
+        m.state = 'chase';
+      }
+      break;
+    case 'chase':
+      if (!live(m.target)) { retarget(m); break; }
+      if (moveAlong(m, sp, dt)) {
+        if (Math.hypot(m.target.x - m.x, m.target.y - m.y) < 0.15) { m.state = m.target.i === 0 ? 'bite' : 'chew'; m.chewT = 0; }
+        else m.path = [[m.target.x, m.target.y]];
+      }
+      break;
+    case 'chew': {
+      if (!live(m.target)) { retarget(m); break; }
+      m.chewT += dt;
+      const need = mt.chew * (m.target.grade === 2 ? 3 : 1);
+      if (m.chewT >= need) {
+        const next = S.nodes[m.target.parent];
+        killNode(m.target, true);
+        m.chews++;
+        if (P.poison) { m.poisonT = 3; m.flash = 0.3; }
+        if (mt.cut && m.chews >= mt.cut) { goReturn(m); break; }
+        if (live(next)) { m.target = next; m.state = 'chase'; m.path = [[next.x, next.y]]; }
+        else goReturn(m);
+      }
+      break;
+    }
+    case 'bite':
+      if (Math.hypot(core.x - m.x, core.y - m.y) > 0.5) { moveTo(m, core.x, core.y, sp, dt); break; }
+      m.biteT -= dt;
+      if (m.biteT <= 0) { m.biteT = mt.biteCd; damageCore(mt.bite, m); }
+      break;
+  }
+}
+
+export function useSmoke() {
+  const S = G.S, P = G.P;
+  if (!S || S.phase !== 'play' || S.smokeT > 0) return;
+  S.smokeT = P.smokeCd;
+  const core = S.nodes[0];
+  for (const m of S.monsters) {
+    const near = Math.hypot(m.x - core.x, m.y - core.y) <= P.smokeR;
+    const hunting = m.state === 'alert' || m.state === 'chase' || m.state === 'chew' || m.state === 'bite';
+    if (near || hunting) {
+      m.stun = MT[m.type].boss ? 2 : 3.5;
+      if (!MT[m.type].boss) goReturn(m);
+    }
+  }
+  for (let i = 0; i < 50; i++) {
+    const a = R() * Math.PI * 2, s = 1 + R() * P.smokeR * 0.8;
+    S.parts.push({ x: core.x, y: core.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1.2, max: 1.2, col: R() < 0.5 ? '#b48cff' : '#e2d0ff', size: 2 });
+  }
+  hooks.toast('孢子烟雾！附近的生物暂时迷失了方向');
+}
+
+// ---------- 主循环 ----------
+export function update(dt) {
+  if (!G || G.over) return;
+  const S = G.S, P = G.P;
+  for (const p of S.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy *= 0.92; p.life -= dt; }
+  S.parts = S.parts.filter(p => p.life > 0);
+  for (const f of S.floaters) { f.y -= 0.6 * dt; f.life -= dt; }
+  S.floaters = S.floaters.filter(f => f.life > 0);
+  if (S.phase !== 'play' || G.paused || G.modal) return;
+
+  S.time += dt; G.totalTime += dt;
+  if (G.hurtT > 0) G.hurtT -= dt;
+  if (S.chewMsgT > 0) S.chewMsgT -= dt;
+  if (S.smokeT > 0) S.smokeT -= dt;
+  if (P.dew && !P.shield) { P.shieldT -= dt; if (P.shieldT <= 0) { P.shield = true; } }
+  heal(P.regen * dt);
+
+  growBranches(dt);
+  for (const n of S.nodes) if (n.alive && n.wither > 0) {
+    n.wither -= dt;
+    if (n.wither <= 0) { n.alive = false; removeFromGrid(n); S.lightDirty = true; }
+  }
+  if (S.lightDirty) computeLight();
+  absorbFood(dt);
+
+  const sp = S.cfg.spawn;
+  S.antT += dt;
+  if (S.antT >= sp.antEvery) { S.antT = 0; if (S.monsters.filter(m => m.type === 'ant' && !m.dead).length < sp.antMax) spawnMonster('ant'); }
+  if (S.bi < sp.beetleAt.length && S.time >= sp.beetleAt[S.bi]) { S.bi++; spawnMonster('beetle'); }
+  if (S.si < sp.slugAt.length && S.time >= sp.slugAt[S.si]) { S.si++; spawnMonster('slug'); hooks.toast('一只巨蛞蝓爬进了这片林子……'); }
+  if (sp.bossAt && !S.bossOut && S.time >= sp.bossAt) { S.bossOut = true; spawnMonster('boar'); hooks.toast('野猪王闯进了森林深处！它会直奔你的本体', 5); }
+  S.foodT += dt;
+  if (S.foodT >= S.cfg.foodEvery) { S.foodT = 0; if (S.foods.length < S.cfg.food + 20) spawnFood(false); }
+
+  for (const m of S.monsters) if (!m.dead) updateMonster(m, dt);
+  S.monsters = S.monsters.filter(m => !m.dead);
+
+  if (P.hp <= 0) { P.hp = 0; G.over = true; G.win = false; hooks.end(); return; }
+  if (G.bossDown || S.time >= S.cfg.dur) {
+    if (G.stage >= STAGES.length - 1) { G.over = true; G.win = true; hooks.end(); return; }
+    G.modal = true;
+    hooks.stageClear();
+    return;
+  }
+  if (G.pendingLv > 0 && !G.modal) { G.modal = true; hooks.levelUp(); }
+}
+
+export function nextStage() {
+  const P = G.P;
+  P.hp = Math.min(P.maxHp, P.hp + P.maxHp * 0.5);
+  G.modal = false;
+  startStage(G.stage + 1);
+}
+
+// ---------- 特效 ----------
+function burst(x, y, col, n) {
+  for (let i = 0; i < n; i++) {
+    const a = R() * Math.PI * 2, s = 0.5 + R() * 1.5;
+    G.S.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5 + R() * 0.3, max: 0.8, col, size: 1 });
+  }
+}
+function floater(x, y, text, col) { G.S.floaters.push({ x, y, text, col, life: 1 }); }
+function fmt(v) { return Math.round(v * 10) / 10 + ''; }
+
+// ---------- 相机与渲染 ----------
+export function setupCanvas(c) {
+  canvas = c;
+  ctx = c.getContext('2d');
+  resize();
+  window.addEventListener('resize', resize);
+  attachInput();
+}
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  vw = window.innerWidth; vh = window.innerHeight;
+  canvas.width = Math.floor(vw * dpr); canvas.height = Math.floor(vh * dpr);
+  canvas.style.width = vw + 'px'; canvas.style.height = vh + 'px';
+  if (G) G.zoom = Math.max(minZoom(), Math.min(4, G.zoom || defaultZoom()));
+}
+
+function minZoom() { return Math.min(vw, vh) / (W * 16) * 0.95; }
+function defaultZoom() { return Math.max(1.4, Math.min(3, Math.min(vw, vh) / (16 * 13))); }
+
+export function fitMap() {
+  G.cam = { x: W / 2, y: H / 2 };
+  G.zoom = minZoom();
+}
+
+// 选点时把镜头拉近到某个落点；bottomPx 是底部面板挡住的高度
+export function viewSite(i, bottomPx) {
+  const s = G.S.sites[i];
+  G.zoom = Math.max(minZoom(), Math.min(3, Math.min(vw, vh - bottomPx) / (16 * 16)));
+  G.cam = { x: s.x + 0.5, y: s.y + 0.5 + bottomPx / 2 / (G.zoom * 16) };
+}
+
+function clampCam() {
+  G.cam.x = Math.max(0, Math.min(W, G.cam.x));
+  G.cam.y = Math.max(0, Math.min(H, G.cam.y));
+}
+
+function toWorld(sx, sy) {
+  const s = G.zoom * 16;
+  return { x: G.cam.x + (sx - vw / 2) / s, y: G.cam.y + (sy - vh / 2) / s };
+}
+function toScreen(x, y) {
+  const s = G.zoom * 16;
+  return { x: (x - G.cam.x) * s + vw / 2, y: (y - G.cam.y) * s + vh / 2 };
+}
+
+export function render(now) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#05070c';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (!G) return;
+  const S = G.S, P = G.P;
+  const s = G.zoom * dpr;
+  const ox = canvas.width / 2 - G.cam.x * 16 * s, oy = canvas.height / 2 - G.cam.y * 16 * s;
+  ctx.setTransform(s, 0, 0, s, ox, oy); // 世界像素坐标：1 格 = 16
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(S.terrain, 0, 0);
+
+  const v0 = toWorld(0, 0), v1 = toWorld(vw, vh);
+  const vis = (x, y, m = 2) => x > v0.x - m && x < v1.x + m && y > v0.y - m && y < v1.y + m;
+  const t = now / 1000;
+
+  // 食物
+  for (const f of S.foods) {
+    if (!f.seen || !vis(f.x, f.y)) continue;
+    const img = SPR[f.spr];
+    if (!img) continue;
+    ctx.globalAlpha = 0.45 + 0.55 * (f.nut / f.max);
+    ctx.drawImage(img, Math.round(f.x * 16 - img.width / 2), Math.round(f.y * 16 - img.height / 2));
+    ctx.globalAlpha = 1;
+  }
+
+  // 菌丝
+  if (S.nodes.length) {
+    const pulse = 0.18 + 0.08 * Math.sin(t * 2.2);
+    const paths = { n: new Path2D(), c: new Path2D(), w: new Path2D() };
+    for (const n of S.nodes) {
+      if (!n.alive || n.parent < 0) continue;
+      const p = S.nodes[n.parent];
+      if (!vis(n.x, n.y)) continue;
+      const path = n.wither > 0 ? paths.w : n.grade === 2 ? paths.c : paths.n;
+      path.moveTo(p.x * 16, p.y * 16); path.lineTo(n.x * 16, n.y * 16);
+    }
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(160,255,220,' + pulse + ')'; ctx.lineWidth = 4; ctx.stroke(paths.n);
+    ctx.strokeStyle = '#eafbe0'; ctx.lineWidth = 1.3; ctx.stroke(paths.n);
+    ctx.strokeStyle = 'rgba(255,220,150,' + (pulse + 0.05) + ')'; ctx.lineWidth = 6; ctx.stroke(paths.c);
+    ctx.strokeStyle = '#ffe7b0'; ctx.lineWidth = 2.6; ctx.stroke(paths.c);
+    ctx.strokeStyle = 'rgba(120,120,110,0.6)'; ctx.lineWidth = 1.2; ctx.stroke(paths.w);
+    ctx.fillStyle = '#ffffff';
+    for (const b of S.branches) ctx.fillRect(b.x * 16 - 1.5, b.y * 16 - 1.5, 3, 3);
+
+    // 本体
+    const c = S.nodes[0];
+    const glow = ctx.createRadialGradient(c.x * 16, c.y * 16, 2, c.x * 16, c.y * 16, 26);
+    glow.addColorStop(0, 'rgba(190,140,255,' + (0.45 + 0.15 * Math.sin(t * 3)) + ')');
+    glow.addColorStop(1, 'rgba(190,140,255,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(c.x * 16 - 26, c.y * 16 - 26, 52, 52);
+    const sc = 1 + Math.min(P.level, 15) * 0.045;
+    const img = SPR.mushroom;
+    const w = img.width * sc, h = img.height * sc;
+    ctx.drawImage(img, c.x * 16 - w / 2, c.y * 16 - h + 4);
+    if (G.hurtT > 0) { ctx.fillStyle = 'rgba(255,60,40,0.35)'; ctx.fillRect(c.x * 16 - w / 2, c.y * 16 - h + 4, w, h); }
+    if (P.shield) {
+      ctx.strokeStyle = 'rgba(140,220,255,' + (0.6 + 0.3 * Math.sin(t * 4)) + ')';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(c.x * 16, c.y * 16 - 4, 13, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+
+  // 怪物（只在亮处可见）
+  for (const m of S.monsters) {
+    if (!vis(m.x, m.y) || !S.lit[Math.floor(m.y) * W + Math.floor(m.x)]) continue;
+    const frames = SPR[m.type];
+    const moving = m.stun <= 0 && !m.held && m.state !== 'alert';
+    const img = frames[moving ? Math.floor(m.anim * 6) % 2 : 0];
+    ctx.save();
+    ctx.translate(Math.round(m.x * 16), Math.round(m.y * 16));
+    if (m.face < 0) ctx.scale(-1, 1);
+    if (m.held) ctx.translate(Math.sin(t * 40) * 0.6, 0);
+    ctx.drawImage(img, -Math.floor(img.width / 2), -img.height + 3);
+    ctx.restore();
+    if (m.bound) {
+      ctx.strokeStyle = m.held ? '#c79bff' : 'rgba(199,155,255,0.6)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(m.x * 16, m.y * 16 + 1, img.width / 2 + 2, 3, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (m.hp < m.maxHp) {
+      ctx.fillStyle = '#300'; ctx.fillRect(m.x * 16 - 6, m.y * 16 - img.height - 1, 12, 2);
+      ctx.fillStyle = '#ff5a4a'; ctx.fillRect(m.x * 16 - 6, m.y * 16 - img.height - 1, 12 * Math.max(0, m.hp / m.maxHp), 2);
+    }
+  }
+
+  // 粒子
+  for (const p of S.parts) {
+    ctx.globalAlpha = Math.max(0, p.life / p.max);
+    ctx.fillStyle = p.col;
+    ctx.fillRect(p.x * 16 - p.size / 2, p.y * 16 - p.size / 2, p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+
+  // 迷雾
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(fogCanvas, 0, 0, W * 16, H * 16);
+  ctx.imageSmoothingEnabled = false;
+
+  // ---- 屏幕空间覆盖层 ----
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  if (S.phase === 'site') {
+    S.sites.forEach((st, i) => {
+      const p = toScreen(st.x + 0.5, st.y + 0.5);
+      const sel = S.sel === i;
+      const r = Math.max(10, 1.2 * G.zoom * 16) + Math.sin(t * 3 + i) * 2;
+      ctx.strokeStyle = sel ? '#ffe680' : 'rgba(220,190,255,0.85)';
+      ctx.lineWidth = sel ? 3 : 2;
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = sel ? '#ffe680' : '#e6d8ff';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(String(i + 1), p.x, p.y);
+    });
+  }
+
+  for (const m of S.monsters) {
+    if (!S.lit[Math.floor(m.y) * W + Math.floor(m.x)]) continue;
+    const p = toScreen(m.x, m.y - 1.2);
+    if (m.state === 'alert') { ctx.fillStyle = '#ffe14a'; ctx.font = 'bold 18px sans-serif'; ctx.fillText('?', p.x, p.y); }
+    else if (m.state === 'chase' || m.state === 'chew' || m.state === 'bite' || m.state === 'hunt') { ctx.fillStyle = '#ff4a3a'; ctx.font = 'bold 18px sans-serif'; ctx.fillText('!', p.x, p.y); }
+    if (m.stun > 0) { ctx.fillStyle = '#d0b0ff'; ctx.font = '12px sans-serif'; ctx.fillText('…', p.x, p.y - 12); }
+  }
+
+  for (const f of S.floaters) {
+    const p = toScreen(f.x, f.y);
+    ctx.globalAlpha = Math.min(1, f.life * 2);
+    ctx.fillStyle = f.col; ctx.font = 'bold 13px sans-serif';
+    ctx.fillText(f.text, p.x, p.y);
+  }
+  ctx.globalAlpha = 1;
+
+  // 拖动瞄准预览
+  if (S.aim) {
+    const from = S.aim.from;
+    const plan = planBranches(from, S.aim.tx, S.aim.ty);
+    const a = toScreen(from.x, from.y);
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.beginPath(); ctx.arc(a.x, a.y, 10, 0, Math.PI * 2); ctx.fill();
+    if (plan) {
+      ctx.setLineDash([6, 5]);
+      ctx.lineWidth = 2;
+      for (const r of plan.rays) {
+        const b = toScreen(r.x, r.y);
+        ctx.strokeStyle = plan.ok ? 'rgba(230,255,220,0.95)' : 'rgba(255,100,90,0.95)';
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        if (r.hit) { ctx.fillStyle = '#ff8a6a'; ctx.fillRect(b.x - 3, b.y - 3, 6, 6); }
+      }
+      ctx.setLineDash([]);
+      const e = toScreen(S.aim.tx, S.aim.ty);
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillStyle = plan.ok ? '#ffd0c8' : '#ff6a5a';
+      ctx.fillText('-' + fmt(plan.cost) + ' 生命', e.x, e.y - 22);
+    }
+  }
+}
+
+// ---------- 输入：拖菌丝 / 拖地图 / 双指缩放 ----------
+const pointers = new Map();
+let mode = null, pinch = null, downAt = null;
+
+function attachInput() {
+  canvas.addEventListener('pointerdown', e => {
+    if (!G) return;
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      downAt = { x: e.clientX, y: e.clientY, moved: 0 };
+      const S = G.S;
+      mode = 'pan';
+      if (S.phase === 'play' && !G.paused && !G.modal) {
+        const w = toWorld(e.clientX, e.clientY);
+        const n = nearestNode(w.x, w.y, Math.max(0.9, 26 / (G.zoom * 16)));
+        if (n) { mode = 'aim'; S.aim = { from: n, tx: w.x, ty: w.y }; }
+      }
+    } else if (pointers.size === 2) {
+      mode = 'pinch';
+      G.S.aim = null;
+      const [p, q] = [...pointers.values()];
+      pinch = { d: Math.hypot(p.x - q.x, p.y - q.y), z: G.zoom };
+    }
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!G || !pointers.has(e.pointerId)) return;
+    const old = pointers.get(e.pointerId);
+    const dx = e.clientX - old.x, dy = e.clientY - old.y;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (downAt) downAt.moved += Math.abs(dx) + Math.abs(dy);
+    if (mode === 'pan') {
+      G.cam.x -= dx / (G.zoom * 16); G.cam.y -= dy / (G.zoom * 16); clampCam();
+    } else if (mode === 'aim' && G.S.aim) {
+      const w = toWorld(e.clientX, e.clientY);
+      G.S.aim.tx = w.x; G.S.aim.ty = w.y;
+    } else if (mode === 'pinch' && pointers.size >= 2) {
+      const [p, q] = [...pointers.values()];
+      const d = Math.hypot(p.x - q.x, p.y - q.y);
+      const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+      zoomAt(pinch.z * d / pinch.d, mid.x, mid.y);
+    }
+  });
+  const end = e => {
+    if (!G || !pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    const S = G.S;
+    if (mode === 'aim' && S.aim && e.type === 'pointerup') {
+      startBranches(S.aim.from, S.aim.tx, S.aim.ty);
+    } else if (mode === 'pan' && downAt && downAt.moved < 10 && S.phase === 'site' && e.type === 'pointerup') {
+      const w = toWorld(e.clientX, e.clientY);
+      let best = -1, bd = Math.max(2.5, 30 / (G.zoom * 16));
+      S.sites.forEach((st, i) => { const d = Math.hypot(st.x + 0.5 - w.x, st.y + 0.5 - w.y); if (d < bd) { bd = d; best = i; } });
+      if (best >= 0) hooks.site(best);
+    }
+    if (S) S.aim = null;
+    if (pointers.size === 0) { mode = null; downAt = null; }
+    else if (mode === 'pinch') { mode = 'pan'; }
+  };
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', end);
+  canvas.addEventListener('wheel', e => {
+    if (!G) return;
+    e.preventDefault();
+    zoomAt(G.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX, e.clientY);
+  }, { passive: false });
+}
+
+function zoomAt(z, sx, sy) {
+  const before = toWorld(sx, sy);
+  G.zoom = Math.max(minZoom(), Math.min(4, z));
+  const after = toWorld(sx, sy);
+  G.cam.x += before.x - after.x; G.cam.y += before.y - after.y;
+  clampCam();
+}
+
+export function focusCore() {
+  if (!G || !G.S.nodes.length) return;
+  G.cam = { x: G.S.nodes[0].x, y: G.S.nodes[0].y };
+  G.zoom = Math.max(G.zoom, defaultZoom());
+}
+
+export function smokeLeft() { return G && G.S ? Math.max(0, G.S.smokeT) : 0; }

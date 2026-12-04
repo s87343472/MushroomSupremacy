@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0f14">
+<title>菌菇称霸记</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05070c; color: #efe6d8;
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: none; overscroll-behavior: none; }
+  canvas { position: fixed; inset: 0; display: block; touch-action: none; image-rendering: pixelated; }
+  .hide { display: none !important; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 2px solid #6b4fa0; background: #241a36;
+    border-radius: 6px; padding: 10px 16px; font-weight: bold; box-shadow: 0 3px 0 #120c1c; }
+  button:active { transform: translateY(2px); box-shadow: 0 1px 0 #120c1c; }
+  button.main { background: #6b3fb0; border-color: #b68cff; font-size: 18px; padding: 12px 22px; }
+  button:disabled { opacity: .45; }
+
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px 18px calc(24px + env(safe-area-inset-bottom)); background: rgba(5,7,12,.82); z-index: 20; overflow-y: auto; touch-action: pan-y; }
+  .screen.solid { background: radial-gradient(ellipse at 50% 35%, #1e2a22 0%, #0a0f0c 70%); }
+  .panel { width: min(440px, 100%); background: #141019; border: 2px solid #4b3a6a; border-radius: 10px; padding: 18px; }
+  h1 { font-size: 34px; margin: 6px 0; letter-spacing: 4px; color: #e2c8ff; text-shadow: 0 3px 0 #3a2160; }
+  h2 { margin: 0 0 10px; font-size: 22px; color: #e2c8ff; }
+  p { line-height: 1.6; margin: 6px 0; }
+  .sub { color: #a9b8a0; font-size: 14px; text-align: center; }
+  .col { display: flex; flex-direction: column; gap: 12px; align-items: stretch; width: min(300px, 100%); margin-top: 18px; }
+  .spores { color: #c8ff9a; font-weight: bold; }
+  #logo { width: 96px; height: 96px; image-rendering: pixelated; }
+
+  #hud { position: fixed; left: 0; right: 0; top: 0; padding: calc(8px + env(safe-area-inset-top)) 10px 0; z-index: 10; pointer-events: none; }
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .bar { position: relative; flex: 1; height: 16px; background: #1a1220; border: 2px solid #000; border-radius: 4px; overflow: hidden; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; }
+  .bar.hp i { background: linear-gradient(#ff7a6a, #c8382a); }
+  .bar.xp i { background: linear-gradient(#b8ff8a, #4ea83a); }
+  .bar span { position: absolute; inset: 0; font-size: 11px; line-height: 12px; text-align: center; text-shadow: 1px 1px 0 #000; }
+  .tag { font-size: 13px; font-weight: bold; background: rgba(0,0,0,.55); padding: 2px 7px; border-radius: 4px; white-space: nowrap; }
+  #stats { font-size: 12px; color: #cfc2e0; text-shadow: 1px 1px 0 #000; }
+  #hud button { pointer-events: auto; padding: 4px 10px; }
+
+  #controls { position: fixed; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 10; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
+  #smokeBtn { width: 78px; height: 78px; border-radius: 50%; padding: 0; font-size: 13px; background: #3a2660; border-color: #b68cff; position: relative; overflow: hidden; }
+  #smokeBtn .cd { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.6); }
+  #smokeBtn .lbl { position: relative; }
+  .small { padding: 6px 10px; font-size: 13px; }
+  #pick { display: flex; gap: 6px; }
+
+  #siteBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 12; padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, rgba(5,7,12,.95) 25%); }
+  #siteBar .panel { margin: 0 auto; }
+
+  #toast { position: fixed; left: 50%; top: calc(92px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 15; pointer-events: none;
+    background: rgba(20,14,30,.92); border: 2px solid #6b4fa0; border-radius: 8px; padding: 8px 14px; font-size: 14px; max-width: 90vw; text-align: center; transition: opacity .3s; }
+
+  .cards { display: flex; flex-direction: column; gap: 10px; width: min(420px, 100%); }
+  .card { text-align: left; padding: 12px 14px; background: #1d1529; border-color: #7a5ab8; }
+  .card b { display: block; font-size: 17px; color: #f0dcff; margin-bottom: 4px; }
+  .card span { font-size: 14px; color: #c9bfd8; font-weight: normal; }
+
+  .talent { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #2c2238; }
+  .talent div { flex: 1; }
+  .talent b { color: #f0dcff; }
+  .talent small { color: #a99cbc; display: block; }
+  .talent button { padding: 6px 10px; font-size: 13px; }
+  .pips { color: #c8ff9a; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+  td { padding: 4px 0; } td:last-child { text-align: right; font-weight: bold; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hide">
+  <div class="row">
+    <span class="tag" id="stageTag">第1关</span>
+    <div class="bar hp"><i id="hpFill"></i><span id="hpText"></span></div>
+    <button id="pauseBtn">Ⅱ</button>
+  </div>
+  <div class="row">
+    <span class="tag" id="lvTag">Lv1</span>
+    <div class="bar xp"><i id="xpFill"></i></div>
+    <span class="tag" id="timeTag">0:00</span>
+  </div>
+  <div id="stats"></div>
+</div>
+
+<div id="controls" class="hide">
+  <div id="pick">
+    <button class="small hide" id="splitBtn">×1 根</button>
+    <button class="small hide" id="gradeBtn">普通菌丝</button>
+  </div>
+  <button class="small" id="focusBtn">回到本体</button>
+  <button id="smokeBtn"><div class="cd" id="smokeCd"></div><span class="lbl">孢子<br>烟雾</span></button>
+</div>
+
+<div id="siteBar" class="hide">
+  <div class="panel">
+    <h2 id="siteTitle"></h2>
+    <p class="sub" id="siteDesc" style="text-align:left"></p>
+    <div id="siteBtns" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"></div>
+    <p id="siteInfo" style="font-size:14px"></p>
+    <button class="main" id="rootBtn" style="width:100%" disabled>在此扎根</button>
+  </div>
+</div>
+
+<div id="toast" style="opacity:0"></div>
+
+<div id="title" class="screen solid">
+  <canvas id="logo" width="16" height="16"></canvas>
+  <h1>菌菇称霸记</h1>
+  <p class="sub">一颗孢子，一张菌网，一整片魔法森林</p>
+  <p class="sub">孢子：<span class="spores" id="titleSpores">0</span></p>
+  <div class="col">
+    <button class="main" id="startBtn">开始</button>
+    <button id="talentBtn">天赋</button>
+    <button id="helpBtn">怎么玩</button>
+  </div>
+</div>
+
+<div id="help" class="screen hide">
+  <div class="panel">
+    <h2>怎么玩</h2>
+    <p>你是一颗不会动的蘑菇。每关先在地图上选一个扎根点：附近要有腐烂的食物，又要离兽径（土黄色小路）远一点。</p>
+    <p>从蘑菇或已有的菌丝上按住拖动，松手后菌丝朝那个方向生长。每分裂一次都要扣生命。菌丝碰到落叶、腐木、尸体会自动缠住吸收，给你经验和生命。</p>
+    <p>只有菌丝覆盖的地方是亮的。路过的生物可能发现你的菌丝，顺着菌丝一路啃到本体。苔藓上的菌丝更隐蔽，兽径上的最显眼。</p>
+    <p>升级时三选一。到了中后期拿到“捕食菌丝”，就能缠住踩上来的活物吸干它们。</p>
+    <p>一局三关：撑到每关时间结束就进入下一关，最后一关击倒野猪王或撑到最后即可称霸。不管输赢都会获得孢子，用来点天赋。</p>
+    <p class="sub">单指拖空地移动视角，双指缩放；电脑上用鼠标拖动和滚轮。</p>
+    <button class="main" style="width:100%;margin-top:10px" data-close>知道了</button>
+  </div>
+</div>
+
+<div id="talents" class="screen hide">
+  <div class="panel">
+    <h2>天赋 <span class="spores" style="font-size:15px">孢子 <span id="talentSpores">0</span></span></h2>
+    <div id="talentList"></div>
+    <button class="main" style="width:100%;margin-top:14px" data-close>返回</button>
+  </div>
+</div>
+
+<div id="levelup" class="screen hide">
+  <h2 id="lvTitle">升级！</h2>
+  <p class="sub">选择一项进化</p>
+  <div class="cards" id="cards"></div>
+</div>
+
+<div id="stageClear" class="screen hide">
+  <div class="panel" style="text-align:center">
+    <h2 id="scTitle"></h2>
+    <p id="scText"></p>
+    <button class="main" id="nextBtn" style="width:100%;margin-top:10px">随风飘向下一片森林</button>
+  </div>
+</div>
+
+<div id="pause" class="screen hide">
+  <div class="panel" style="text-align:center">
+    <h2>暂停</h2>
+    <p id="pauseInfo" style="text-align:left;font-size:14px"></p>
+    <div class="col" style="margin:14px auto 0">
+      <button class="main" id="resumeBtn">继续</button>
+      <button id="helpBtn2">怎么玩</button>
+      <button id="quitBtn">放弃本局</button>
+    </div>
+  </div>
+</div>
+
+<div id="end" class="screen hide">
+  <div class="panel" style="text-align:center">
+    <h2 id="endTitle"></h2>
+    <p id="endText" class="sub"></p>
+    <table id="endTable"></table>
+    <p>获得孢子 <span class="spores" id="endSpores"></span></p>
+    <div class="col" style="margin:14px auto 0">
+      <button class="main" id="againBtn">再来一局</button>
+      <button id="endTalentBtn">天赋</button>
+      <button id="homeBtn">回到标题</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
