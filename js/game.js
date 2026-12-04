@@ -10,6 +10,8 @@ let R = Math.random;
 let canvas, ctx, dpr = 1, vw = 0, vh = 0;
 let fogCanvas, fogCtx, fogImg;
 
+export const SOIL_EXP = 0.3, SOIL_HEAL = 0.3;
+
 export function needExp(lv) { return Math.round(12 + 9 * Math.pow(lv, 1.42)); }
 
 // ---------- 数据表 ----------
@@ -147,6 +149,22 @@ function reveal(x, y, r) {
   for (const f of S.foods) if (Math.hypot(f.x - x, f.y - y) <= r) f.seen = true;
 }
 
+// 土壤肥力：本体周围 2 格的地形，落叶和苔藓更肥
+function soilAt(x, y) {
+  const S = G.S;
+  let sum = 0, n = 0;
+  for (let ty = y - 2; ty <= y + 2; ty++) for (let tx = x - 2; tx <= x + 2; tx++) {
+    if (!inMap(tx, ty)) continue;
+    const t = S.map[ty * W + tx];
+    if (blocked(t)) continue;
+    sum += t === T.LITTER ? 1.5 : t === T.MOSS ? 1.25 : t === T.PATH ? 0.6 : 1;
+    n++;
+  }
+  return n ? sum / n : 1;
+}
+
+export function soilLabel(v) { return v >= 1.2 ? '肥沃' : v >= 1.0 ? '一般' : '贫瘠'; }
+
 export function siteInfo(i) {
   const S = G.S, s = S.sites[i];
   let food = 0, moss = 0, cells = 0, near = 999;
@@ -159,7 +177,7 @@ export function siteInfo(i) {
     if (t === T.MOSS) moss++;
     if (t === T.PATH) near = Math.min(near, Math.round(Math.hypot(x - s.x, y - s.y)));
   }
-  return { food, moss: Math.round(moss / Math.max(1, cells) * 100), near };
+  return { food, moss: Math.round(moss / Math.max(1, cells) * 100), near, soil: soilAt(s.x, s.y) };
 }
 
 export function selectSite(i) { G.S.sel = i; }
@@ -167,6 +185,7 @@ export function selectSite(i) { G.S.sel = i; }
 export function rootAt(i) {
   const S = G.S, s = S.sites[i];
   S.phase = 'play';
+  S.soil = soilAt(s.x, s.y);
   S.time = 0;
   S.sel = -1;
   addNode(s.x + 0.5, s.y + 0.5, -1, 1);
@@ -665,6 +684,9 @@ export function update(dt) {
   if (S.smokeT > 0) S.smokeT -= dt;
   if (P.dew && !P.shield) { P.shieldT -= dt; if (P.shieldT <= 0) { P.shield = true; } }
   heal(P.regen * dt);
+  // 土壤养分：一直有，但经验随等级递减，只够保命，升级还得靠外出觅食
+  heal(SOIL_HEAL * S.soil * dt);
+  gainExp(SOIL_EXP * S.soil / P.level * dt);
 
   growBranches(dt);
   for (const n of S.nodes) if (n.alive && n.wither > 0) {

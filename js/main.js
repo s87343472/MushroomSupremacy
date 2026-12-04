@@ -119,7 +119,7 @@ game.hooks.site = i => {
   mark(i);
   const s = game.siteInfo(i);
   const near = s.near >= 999 ? '6 格内没有兽径' : `最近的兽径 ${s.near} 格`;
-  $('siteInfo').innerHTML = `落点 ${i + 1}：附近食物 <b>${s.food}</b> 处 · ${near} · 苔藓 ${s.moss}%`;
+  $('siteInfo').innerHTML = `落点 ${i + 1}：附近食物 <b>${s.food}</b> 处 · ${near} · 土壤${game.soilLabel(s.soil)}`;
   $('rootBtn').disabled = false;
 };
 
@@ -236,7 +236,7 @@ function updateHud(dt) {
   const grade = P.cordUnlocked ? G.grade : 1;
   const n = Math.min(G.split, P.maxSplit);
   const cost = P.cost * (grade === 2 ? 2 : 1) * n;
-  $('stats').textContent = `分裂 -${Math.round(cost * 10) / 10} 生命 · 长度 ${P.reach} 格 · 隐蔽 ${Math.round(P.stealth * 100)}%` +
+  $('stats').textContent = `土壤${game.soilLabel(S.soil)} · 分裂 -${Math.round(cost * 10) / 10} 生命 · 长度 ${P.reach} 格 · 隐蔽 ${Math.round(P.stealth * 100)}%` +
     (P.bind ? ` · 缠绕 ${P.bind}` : '') + (P.precise ? ' · 精准' : ' · 只能定方向');
   const cd = game.smokeLeft();
   $('smokeCd').style.height = (cd > 0 ? cd / P.smokeCd * 100 : 0) + '%';
