@@ -123,8 +123,8 @@ export const UPGRADES = [
     bio: '九成以上的植物都和真菌共生：真菌给树送水和矿物质，树回馈糖分' },
   { id: 'whiteRot', name: '白腐分解', desc: '腐木、残骸、尸体的吸收速度翻倍', max: 1, minLv: 2, apply: P => { P.whiteRot = true; },
     bio: '白腐菌是极少数能分解木质素的生物，倒木是它的大餐' },
-  { id: 'fusion', name: '菌丝融合', desc: '营养运输速度 +50%', max: 1, minLv: 3, apply: P => { P.transport *= 1.5; },
-    bio: '同一株真菌的菌丝相遇会融合，整片菌丝体连成一张网' },
+  { id: 'fusion', name: '通透隔膜', desc: '营养运输速度 +50%', max: 1, minLv: 3, apply: P => { P.transport *= 1.5; },
+    bio: '菌丝细胞之间的隔膜上有小孔，养分可以快速流过' },
   { id: 'cord', name: '菌索', desc: '菌丝长度 +2 格，营养运输速度 +40%', max: 1, minLv: 5, apply: P => { P.reach += 2; P.transport *= 1.4; },
     bio: '蜜环菌会把菌丝拧成鞋带一样的菌索，能延伸好几米去找木头' },
   { id: 'fruit', name: '出菇', desc: '菌丝网上会不时免费冒出小蘑菇（营养中转站），下雨时冒得更快', max: 2, minLv: 3, apply: P => { P.fruit += 1; },
@@ -370,12 +370,45 @@ export function nextStage() {
 // ---------- 菌丝 ----------
 function addNode(x, y, parent) {
   const S = G.S;
-  const n = { i: S.nodes.length, x, y, parent, alive: true, wither: 0, born: S.time, children: [], shroom: null };
+  const n = { i: S.nodes.length, x, y, parent, alive: true, wither: 0, born: S.time, children: [], links: [], shroom: null };
   S.nodes.push(n);
   if (parent >= 0) S.nodes[parent].children.push(n.i);
+  // 菌丝融合：碰到别的菌丝就在交汇处连通，结成一张网（跳过自己这一枝最近的几段）
+  if (parent >= 0) {
+    const near = new Set([parent]);
+    for (let k = parent, d = 0; k >= 0 && d < 4; d++) { near.add(k); k = S.nodes[k].parent; }
+    for (let ty = Math.floor(y) - 1; ty <= Math.floor(y) + 1 && n.links.length < 2; ty++) for (let tx = Math.floor(x) - 1; tx <= Math.floor(x) + 1 && n.links.length < 2; tx++) {
+      if (!inMap(tx, ty)) continue;
+      for (const k of S.grid[ty * W + tx]) {
+        const o = S.nodes[k];
+        if (near.has(k) || !live(o) || o.parent === n.parent || o.links.includes(n.i) || Math.hypot(o.x - x, o.y - y) > 0.6) continue;
+        n.links.push(k); o.links.push(n.i);
+        burst(x, y, '#9ff8e0', 4);
+        break;
+      }
+    }
+  }
   S.grid[Math.floor(y) * W + Math.floor(x)].push(n.i);
   S.lightDirty = true;
+  S.routeDirty = true;
   return n;
+}
+
+function nbrs(n) { return n.parent >= 0 ? [n.parent, ...n.children, ...n.links] : [...n.children, ...n.links]; }
+const isReceiver = n => n.shroom && n.shroom.alive && n.shroom.type !== 'trap';
+
+// 营养路线：从所有蘑菇出发做一次广度优先，给每个菌丝节点记下“往最近的蘑菇走下一步去哪”
+function buildRoutes() {
+  const S = G.S, len = S.nodes.length;
+  const next = new Int32Array(len).fill(-1);
+  const q = [];
+  for (const n of S.nodes) if (live(n) && isReceiver(n)) { next[n.i] = -2; q.push(n.i); }
+  for (let h = 0; h < q.length; h++) {
+    const n = S.nodes[q[h]];
+    for (const k of nbrs(n)) if (next[k] === -1 && live(S.nodes[k])) { next[k] = n.i; q.push(k); }
+  }
+  S.route = next;
+  S.routeDirty = false;
 }
 
 function removeFromGrid(n) {
@@ -407,10 +440,10 @@ function reconnect() {
   for (const n of S.nodes) if (n.parent < 0 && live(n)) { seen[n.i] = 1; st.push(n.i); }
   while (st.length) {
     const n = S.nodes[st.pop()];
-    const nb = n.parent >= 0 ? [n.parent, ...n.children] : n.children;
-    for (const k of nb) if (!seen[k] && live(S.nodes[k])) { seen[k] = 1; st.push(k); }
+    for (const k of nbrs(n)) if (!seen[k] && live(S.nodes[k])) { seen[k] = 1; st.push(k); }
   }
   for (const n of S.nodes) if (live(n) && !seen[n.i]) n.wither = 2.5;
+  S.routeDirty = true;
 }
 
 function rayEnd(x, y, dx, dy, len) {
@@ -581,19 +614,22 @@ function absorbFood(dt) {
 
 function updatePackets(dt) {
   const S = G.S, P = G.P;
-  const step = P.transport * 2 * dt; // 节点间距 0.5 格
+  if (S.routeDirty || !S.route || S.route.length < S.nodes.length) buildRoutes();
+  const step = P.transport * 2 * dt; // 节点间距约 0.5 格
   for (const pk of S.packets) {
     let n = S.nodes[pk.n];
     if (!live(n)) { pk.done = true; continue; }
-    if (n.shroom && n.shroom.alive && n.shroom.type !== 'trap') { deliver(pk, n.shroom); continue; }
+    if (isReceiver(n)) { deliver(pk, n.shroom); continue; }
+    const nx = S.route[pk.n];
+    if (nx < 0) { pk.wait = (pk.wait || 0) + dt; if (pk.wait > 15) pk.done = true; continue; } // 暂时没路，等一等
+    pk.to = nx;
     pk.prog += step;
-    while (pk.prog >= 1 && !pk.done) {
-      pk.prog -= 1;
-      if (n.parent < 0) { pk.done = true; break; }
-      pk.n = n.parent;
-      n = S.nodes[pk.n];
-      if (!live(n)) { pk.done = true; break; }
-      if (n.shroom && n.shroom.alive && n.shroom.type !== 'trap') { deliver(pk, n.shroom); break; }
+    if (pk.prog >= 1) {
+      pk.prog = 0;
+      pk.n = nx;
+      n = S.nodes[nx];
+      if (!live(n)) { pk.done = true; continue; }
+      if (isReceiver(n)) deliver(pk, n.shroom);
     }
   }
   S.packets = S.packets.filter(pk => !pk.done);
@@ -637,6 +673,7 @@ function addShroom(type, node, free) {
   const s = { type, node: node.i, x: node.x, y: node.y, hp, maxHp: hp, cd: R() * 0.5, alive: true, armed: true, held: [], life: type === 'decoy' ? 15 : 0 };
   node.shroom = s;
   S.shrooms.push(s);
+  S.routeDirty = true;
   S.lightDirty = true;
   burst(node.x, node.y, '#f0abfc', free ? 10 : 6);
   return s;
@@ -661,6 +698,7 @@ function killShroom(s) {
   s.alive = false;
   const n = S.nodes[s.node];
   if (n && n.shroom === s) n.shroom = null;
+  S.routeDirty = true;
   for (const m of s.held) m.rootT = 0;
   burst(s.x, s.y, '#fca5a5', 12);
   if (s.type !== 'decoy') hooks.toast(TT[s.type].name + '被吃掉了');
@@ -1407,7 +1445,7 @@ export function update(dt) {
   growBranches(dt);
   for (const n of S.nodes) if (n.alive && n.wither > 0) {
     n.wither -= dt;
-    if (n.wither <= 0) { n.alive = false; removeFromGrid(n); if (n.shroom && n.shroom.alive) killShroom(n.shroom); S.lightDirty = true; }
+    if (n.wither <= 0) { n.alive = false; S.routeDirty = true; removeFromGrid(n); if (n.shroom && n.shroom.alive) killShroom(n.shroom); S.lightDirty = true; }
   }
   if (S.lightDirty) computeLight();
   updateMat(dt);
@@ -1553,15 +1591,26 @@ export function render(now) {
       (n.wither > 0 ? pw : pn).moveTo(p.x * 16, p.y * 16);
       (n.wither > 0 ? pw : pn).lineTo(n.x * 16, n.y * 16);
     }
+    const junctions = [];
+    for (const n of S.nodes) {
+      if (!n.alive || !n.links.length || !vis(n.x, n.y)) continue;
+      for (const k of n.links) { const o = S.nodes[k]; if (k < n.i && o.alive) { pn.moveTo(o.x * 16, o.y * 16); pn.lineTo(n.x * 16, n.y * 16); } }
+      if (n.wither <= 0) junctions.push(n);
+    }
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.strokeStyle = 'rgba(94,234,212,' + pulse + ')'; ctx.lineWidth = 4; ctx.stroke(pn);
     ctx.strokeStyle = 'rgba(226,240,230,0.7)'; ctx.lineWidth = 1.1; ctx.stroke(pn);
     ctx.strokeStyle = 'rgba(120,120,110,0.5)'; ctx.lineWidth = 1.1; ctx.stroke(pw);
+    // 交汇结点
+    for (const n of junctions) {
+      ctx.fillStyle = 'rgba(153,246,228,0.35)'; ctx.beginPath(); ctx.arc(n.x * 16, n.y * 16, 3.2, 0, 6.28); ctx.fill();
+      ctx.fillStyle = '#ecfeff'; ctx.beginPath(); ctx.arc(n.x * 16, n.y * 16, 1.4, 0, 6.28); ctx.fill();
+    }
     ctx.fillStyle = '#ffffff';
     for (const b of S.branches) ctx.fillRect(b.x * 16 - 1.5, b.y * 16 - 1.5, 3, 3);
     // 营养包
     for (const pk of S.packets) {
-      const n = S.nodes[pk.n], p = n && n.parent >= 0 ? S.nodes[n.parent] : n;
+      const n = S.nodes[pk.n], p = pk.to != null && S.nodes[pk.to] ? S.nodes[pk.to] : n;
       if (!n || !vis(n.x, n.y)) continue;
       const x = n.x + (p.x - n.x) * pk.prog, y = n.y + (p.y - n.y) * pk.prog;
       const r = Math.min(2.6, 1 + pk.amt * 0.12);
