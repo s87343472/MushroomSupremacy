@@ -91,7 +91,7 @@ export function startStage(i) {
   R = rng(seed ^ 0x9e3779b9);
   const S = {
     cfg, map: w.map, loops: w.loops, sites: w.sites,
-    terrain: paintTerrain(w.map, seed),
+    terrain: paintTerrain(w.map, seed, w.loops),
     phase: 'site', time: 0,
     explored: new Uint8Array(W * H), lit: new Uint8Array(W * H),
     pathDist: pathDistance(w.map),
@@ -791,7 +791,7 @@ export function render(now) {
   const ox = canvas.width / 2 - G.cam.x * 16 * s, oy = canvas.height / 2 - G.cam.y * 16 * s;
   ctx.setTransform(s, 0, 0, s, ox, oy); // 世界像素坐标：1 格 = 16
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(S.terrain, 0, 0);
+  ctx.drawImage(S.terrain, 0, 0, W * 16, H * 16); // 贴图是 2 倍精度，缩回世界尺寸
 
   const v0 = toWorld(0, 0), v1 = toWorld(vw, vh);
   const vis = (x, y, m = 2) => x > v0.x - m && x < v1.x + m && y > v0.y - m && y < v1.y + m;

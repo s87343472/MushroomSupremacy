@@ -96,7 +96,7 @@ export function generate(seed, stage, nSites) {
         Math.max(3, Math.min(H - 4, Math.round((a[1] + b[1]) / 2 + (R() - 0.5) * 6))),
       ];
       for (const [s, e] of [[a, mid], [mid, b]]) {
-        const p = carvePath(map, s[0], s[1], e[0], e[1]);
+        const p = meander(map, R, s[0], s[1], e[0], e[1]);
         if (p) for (const q of p) full.push(q);
       }
     }
@@ -118,6 +118,32 @@ export function generate(seed, stage, nSites) {
   }
 
   return { map, loops, sites };
+}
+
+// 蜿蜒的兽径：朝目标走，带惯性和随机摆动；走不通再退回寻路
+function meander(map, R, sx, sy, tx, ty) {
+  const ok = (x, y) => x > 2 && y > 2 && x < W - 3 && y < H - 3 && map[y * W + x] !== T.WATER;
+  let x = sx, y = sy, px = 0, py = 0;
+  const out = [];
+  for (let step = 0; step < 300; step++) {
+    if (x === tx && y === ty) return out;
+    const gx = tx - x, gy = ty - y, gl = Math.hypot(gx, gy);
+    let best = null, bs = -1e9;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (!ok(nx, ny)) continue;
+      if (dx && dy && (!ok(x + dx, y) || !ok(x, y + dy))) continue;
+      const l = Math.hypot(dx, dy);
+      const sc = (dx * gx + dy * gy) / (l * gl) * 1.3 + (dx * px + dy * py) / l * 0.5 + R() * 0.9;
+      if (sc > bs) { bs = sc; best = [dx, dy]; }
+    }
+    if (!best) break;
+    x += best[0]; y += best[1]; px = best[0]; py = best[1];
+    out.push([x, y]);
+  }
+  const rest = carvePath(map, x, y, tx, ty);
+  return rest ? out.concat(rest) : out;
 }
 
 // 挖兽径用：只避开水，可以穿过树和石头
@@ -170,7 +196,7 @@ export function findPath(map, sx, sy, tx, ty) {
 }
 
 // 地形贴图：画布按每格 32 像素绘制（2 倍精度），渲染时缩放到每格 16 世界像素
-export function paintTerrain(map, seed) {
+export function paintTerrain(map, seed, loops) {
   const R = rng(seed ^ 0x51ed);
   const K = 32;
   const c = document.createElement('canvas');
@@ -208,34 +234,51 @@ export function paintTerrain(map, seed) {
     }
   }
   // 兽径：连续的泥土小路
-  const isPath = (x, y) => inMap(x, y) && map[y * W + x] === T.PATH;
-  const pathLines = () => {
+  const pathCurves = () => {
     g.beginPath();
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      if (!isPath(x, y)) continue;
-      const cx = (x + 0.5) * K, cy = (y + 0.5) * K;
-      g.moveTo(cx, cy); g.lineTo(cx + 0.1, cy);
-      for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) {
-        if (!isPath(x + dx, y + dy)) continue;
-        if (dx && dy && (isPath(x + dx, y) || isPath(x, y + dy))) continue;
-        g.moveTo(cx, cy); g.lineTo(cx + dx * K, cy + dy * K);
+    for (const lp of loops) {
+      const pts = lp.map(([x, y]) => [(x + 0.5) * K, (y + 0.5) * K]);
+      if (pts.length < 3) continue;
+      g.moveTo((pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2);
+      for (let k = 1; k < pts.length; k++) {
+        const a = pts[k], b = pts[(k + 1) % pts.length];
+        // 相邻点跳得太远（两段路线拼接处）就断开，不画横穿的直线
+        if (Math.hypot(b[0] - a[0], b[1] - a[1]) > K * 1.6) { g.lineTo(a[0], a[1]); g.moveTo(b[0], b[1]); continue; }
+        g.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
       }
     }
   };
   g.lineCap = 'round'; g.lineJoin = 'round';
-  pathLines(); g.strokeStyle = 'rgba(40,30,18,0.45)'; g.lineWidth = K * 1.0; g.stroke();
-  pathLines(); g.strokeStyle = '#5a432c'; g.lineWidth = K * 0.62; g.stroke();
-  pathLines(); g.strokeStyle = 'rgba(120,95,62,0.35)'; g.lineWidth = K * 0.25; g.stroke();
+  pathCurves(); g.strokeStyle = 'rgba(40,30,18,0.4)'; g.lineWidth = K * 1.05; g.stroke();
+  pathCurves(); g.strokeStyle = '#56402a'; g.lineWidth = K * 0.66; g.stroke();
+  pathCurves(); g.strokeStyle = 'rgba(125,98,64,0.3)'; g.lineWidth = K * 0.24; g.stroke();
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (map[y * W + x] !== T.PATH) continue;
     for (let i = 0; i < 4; i++) { g.fillStyle = pick(['#735a3e', '#4a3826', '#8a8278']); g.fillRect(x * K + R() * (K - 2), y * K + R() * (K - 2), 2, 2); }
     if (R() < 0.15) { g.fillStyle = '#3a2c1c'; const px = x * K + 8 + R() * 14, py = y * K + 8 + R() * 14; g.fillRect(px, py, 4, 2); g.fillRect(px + 6, py + 4, 4, 2); }
   }
   // 水塘
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (map[y * W + x] === T.WATER) { g.fillStyle = '#13304a'; g.fillRect(x * K - 3, y * K - 3, K + 6, K + 6); }
+  const isW = (x, y) => inMap(x, y) && map[y * W + x] === T.WATER;
+  // 水塘：先画成蒙版，模糊后再收紧边缘，得到圆滑的岸线
+  const wm = document.createElement('canvas');
+  wm.width = c.width; wm.height = c.height;
+  const wg = wm.getContext('2d');
+  wg.filter = 'blur(' + K * 0.45 + 'px)';
+  wg.fillStyle = '#000';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (isW(x, y)) wg.fillRect(x * K, y * K, K, K);
+  wg.filter = 'none';
+  const wd = wg.getImageData(0, 0, wm.width, wm.height), dd = wd.data;
+  for (let k = 3; k < dd.length; k += 4) {
+    const a = dd[k];
+    if (a > 150) { dd[k - 3] = 19; dd[k - 2] = 48; dd[k - 1] = 74; dd[k] = 255; }
+    else if (a > 95) { dd[k - 3] = 44; dd[k - 2] = 58; dd[k - 1] = 34; dd[k] = 255; }
+    else dd[k] = 0;
+  }
+  wg.putImageData(wd, 0, 0);
+  g.drawImage(wm, 0, 0);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (map[y * W + x] !== T.WATER) continue;
-    blobAt(x, y, 0.55, '#1d4466');
+    if (isW(x - 1, y) && isW(x + 1, y) && isW(x, y - 1) && isW(x, y + 1)) blobAt(x, y, 0.5, 'rgba(40,90,130,0.5)');
     if (R() < 0.5) { g.fillStyle = 'rgba(140,200,240,0.45)'; g.fillRect(x * K + 6 + R() * 14, y * K + 6 + R() * 20, 8, 2); }
   }
   // 发光蕨（装饰）
