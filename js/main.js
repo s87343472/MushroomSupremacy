@@ -417,7 +417,7 @@ game.hooks.end = () => {
   if (G.win) meta.wins = (meta.wins || 0) + 1;
   saveMeta();
   $('endTitle').textContent = G.win ? '你称霸了整片魔法森林！' : '菌网枯萎了……';
-  $('endText').textContent = G.win ? '十五片森林都长满了你的菌丝。' : '孢子随风散开，下一次会长得更好。';
+  $('endText').textContent = G.win ? '四十片森林都长满了你的菌丝。' : '孢子随风散开，下一次会长得更好。';
   const m = Math.floor(G.totalTime / 60), s = Math.floor(G.totalTime % 60);
   $('endTable').innerHTML = `
     <tr><td>到达关卡</td><td>${G.stage + 1} / ${STAGE_COUNT}</td></tr>

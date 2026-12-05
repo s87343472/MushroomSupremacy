@@ -663,7 +663,7 @@ function updateFog() {
   const S = G.S, d = fogImg.data;
   for (let k = 0; k < W * H; k++) {
     d[k * 4] = 5; d[k * 4 + 1] = 7; d[k * 4 + 2] = 12;
-    d[k * 4 + 3] = S.lit[k] ? 0 : S.explored[k] ? (S.cfg.id === 'deep' ? 160 : 125) : 250;
+    d[k * 4 + 3] = S.lit[k] ? 0 : S.explored[k] ? ({ deep: 160, swamp: 175, ancient: 170 }[S.cfg.id] || 125) : 250;
   }
   fogCtx.putImageData(fogImg, 0, 0);
 }
@@ -1022,6 +1022,7 @@ const SPECIAL_TIP = {
 
 function spawnMonster(type, at) {
   const S = G.S, mt = MT[type], diff = S.cfg.diff;
+  if (!mt.boss && S.monsters.length >= 120) return null; // 同屏上限，避免手机卡顿
   const key = mt.special || (mt.burn ? 'burner' : null);
   if (key) { G.seenSpecial = G.seenSpecial || {}; if (!G.seenSpecial[key]) { G.seenSpecial[key] = true; setTimeout(() => hooks.toast('新敌人 · ' + SPECIAL_TIP[key], 6), 2500); } }
   const core = S.core;
@@ -1507,7 +1508,8 @@ function runEvent(e) {
   else if (e.type === 'boss') {
     if (!S.bossOut) {
       S.bossOut = true;
-      const kind = S.cfg.n <= 5 ? 'queen' : S.cfg.n <= 10 ? 'swamp' : 'boar';
+      // Boss 轮流出场，最后一关固定是森林守卫；重复出场时更强
+      const kind = S.cfg.final ? 'boar' : ['queen', 'swamp', 'boar'][(S.cfg.n / 5 - 1) % 3];
       const m = spawnMonster(kind);
       if (m) S.boss = m;
       const tip = { queen: '会不断召唤蕈甲', swamp: '走过的地方留下酸液，血量降低时会分裂出噬菌蛞蝓', boar: '每隔一阵震地，让附近的地上菇麻痹' }[kind];

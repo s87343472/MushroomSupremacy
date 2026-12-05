@@ -19,7 +19,8 @@ export function inMap(x, y) { return x >= 0 && y >= 0 && x < W && y < H; }
 
 // 三关配置：时长、地形、怪物节奏
 // ---------- 关卡：15 关，三片森林各 5 关，第 5/10/15 关有 Boss ----------
-export const STAGE_COUNT = 15;
+export const STAGE_COUNT = 40;
+export const PER_BIOME = 8;
 const BIOMES = [
   { id: 'edge', name: '森林边缘', desc: '稀疏的林地，林间小鬼沿着兽径巡逻。',
     moss: 10, litter: 6, ponds: 2, trees: 70, rocks: 40, loops: 3, food: 52, foodEvery: 6,
@@ -30,16 +31,23 @@ const BIOMES = [
   { id: 'deep', name: '森林深处', desc: '古老的苔藓之地，地下藏着会破坏菌丝的东西。',
     moss: 18, litter: 8, ponds: 3, trees: 150, rocks: 50, loops: 4, food: 62, foodEvery: 5,
     foodW: { leaves: 3, log: 3, dbeetle: 2, mouse: 1.5, bird: 1.2, crystal: 1, dew: 1.2, scroll: 0.5 } },
+  { id: 'swamp', name: '迷雾沼泽', desc: '水塘连片，浓雾里什么都看不清，能落脚的地方很少。',
+    moss: 14, litter: 4, ponds: 7, trees: 90, rocks: 30, loops: 4, food: 64, foodEvery: 5,
+    foodW: { leaves: 3, log: 3, dbeetle: 2, mouse: 2, bird: 1, crystal: 1, dew: 2, scroll: 0.5 } },
+  { id: 'ancient', name: '菌王古林', desc: '真菌统治过的古老森林，紫色水晶在黑暗里发光，最后的守卫在这里等你。',
+    moss: 20, litter: 6, ponds: 2, trees: 170, rocks: 60, loops: 5, food: 66, foodEvery: 5,
+    foodW: { leaves: 2, log: 3, dbeetle: 2, mouse: 2, bird: 1.5, crystal: 1.5, dew: 1.2, scroll: 0.6 } },
 ];
 
 // 生成第 i 关（从 0 开始）的配置
 export function stageConfig(i) {
-  const b = BIOMES[Math.min(2, Math.floor(i / 5))];
+  const b = BIOMES[Math.min(BIOMES.length - 1, Math.floor(i / PER_BIOME))];
   const n = i + 1;
-  const dur = 360 + 30 * Math.floor(i / 5);            // 6 / 6.5 / 7 分钟
+  const dur = Math.min(600, 360 + 30 * Math.floor(i / 5)); // 6 分钟起，每 5 关 +0.5 分钟，最多 10 分钟
   const grace = i === 0 ? 180 : 90;                     // 潜伏期（苟着起手更长）
-  const diff = 1 + i * 0.24;                            // 怪物强度倍率
+  const diff = 1 + Math.min(i, 15) * 0.22 + Math.max(0, i - 15) * 0.13; // 怪物强度：前 15 关涨得快，之后放缓
   const boss = n % 5 === 0;
+  const cap = (v, m) => Math.min(m, v);                 // 同屏数量上限，后期靠属性变强
   const hard = n > 10;                                  // 11 关起出现能破坏菌丝的敌人
   const ev = [];
   ev.push({ t: 30, type: 'supply' });
@@ -47,23 +55,23 @@ export function stageConfig(i) {
   // 虫潮：潜伏期结束后每 60~70 秒一波，越来越大
   let k = 0;
   for (let t = grace + 15; t < dur - 25; t += 65 - Math.min(15, i)) {
-    ev.push({ t, type: 'wave', fb: 3 + Math.floor(i * 1.1) + k * 2, fs: Math.floor((i + k) / 2), fg: i >= 5 ? Math.floor((i - 3 + k) / 4) : 0, fire: n >= 11 ? 1 + Math.floor(k / 2) : 0,
-      thunder: n >= 12 ? 1 + Math.floor(k / 3) : 0, acid: n >= 13 ? (k % 2 === 0 ? 1 : 0) + Math.floor(k / 3) : 0, slash: n >= 14 ? 1 + Math.floor(k / 3) : 0 });
+    ev.push({ t, type: 'wave', fb: cap(3 + Math.floor(i * 1.1) + k * 2, 18), fs: cap(Math.floor((i + k) / 2), 9), fg: i >= 5 ? cap(Math.floor((i - 3 + k) / 4), 4) : 0, fire: n >= 11 ? cap(1 + Math.floor(k / 2), 3) : 0,
+      thunder: n >= 12 ? cap(1 + Math.floor(k / 3), 3) : 0, acid: n >= 13 ? cap((k % 2 === 0 ? 1 : 0) + Math.floor(k / 3), 3) : 0, slash: n >= 14 ? cap(1 + Math.floor(k / 3), 3) : 0 });
     k++;
   }
-  if (i >= 1) ev.push({ t: Math.round(grace + (dur - grace) * 0.35), type: 'march', n: 5 + i });
-  if (i >= 2 && !boss) ev.push({ t: Math.round(dur * 0.75), type: 'elite', kind: i < 7 ? 'beetleKing' : 'slugKing' });
+  if (i >= 1) ev.push({ t: Math.round(grace + (dur - grace) * 0.35), type: 'march', n: cap(5 + i, 16) });
+  if (i >= 2 && !boss) ev.push({ t: Math.round(dur * 0.75), type: 'elite', kind: i < 7 ? 'beetleKing' : i % 2 ? 'slugKing' : 'beetleKing' });
   if (boss) ev.push({ t: Math.round(dur * 0.6), type: 'boss' });
   ev.push({ t: Math.round(dur * 0.55), type: 'supply' });
-  if (hard) { ev.push({ t: Math.round(grace + 40), type: 'mole', n: 3 + (n - 11) }); ev.push({ t: Math.round(dur * 0.8), type: 'mole', n: 4 + (n - 11) }); }
+  if (hard) { ev.push({ t: Math.round(grace + 40), type: 'mole', n: cap(3 + Math.floor((n - 11) / 2), 8) }); ev.push({ t: Math.round(dur * 0.8), type: 'mole', n: cap(4 + Math.floor((n - 11) / 2), 9) }); }
   ev.sort((a, c) => a.t - c.t);
   return {
     ...b, n, name: b.name + ' · 第 ' + n + ' 关', biome: b.name, dur, grace, diff, boss, hard, final: n === STAGE_COUNT,
-    hives: 1 + Math.floor(i / 3), hiveHp: 260 * (1 + i * 0.2), hiveEvery: Math.max(18, 34 - i),
+    hives: cap(1 + Math.floor(i / 3), 6), hiveHp: 260 * diff, hiveEvery: Math.max(18, 34 - i),
     specials: ['火甲虫', '雷角甲', '腐蚀史莱姆', '刃螳螂'].slice(0, hard ? Math.min(4, n - 10) : 0),
     events: ev,
-    spawn: { ant0: 3 + Math.min(4, Math.floor(i / 2)), beetle0: 1 + Math.floor(i / 3), slug0: i >= 5 ? 1 : 0,
-      antEvery: Math.max(25, 45 - i * 2), antMax: 8 + i, beetleEvery: Math.max(40, 80 - i * 3), beetleMax: 3 + Math.floor(i / 2), slugEvery: i >= 4 ? Math.max(60, 120 - i * 4) : 0, slugMax: 1 + Math.floor(i / 4) },
+    spawn: { ant0: 3 + Math.min(4, Math.floor(i / 2)), beetle0: cap(1 + Math.floor(i / 3), 5), slug0: i >= 5 ? 1 : 0,
+      antEvery: Math.max(25, 45 - i * 2), antMax: cap(8 + i, 18), beetleEvery: Math.max(40, 80 - i * 3), beetleMax: cap(3 + Math.floor(i / 2), 9), slugEvery: i >= 4 ? Math.max(60, 120 - i * 4) : 0, slugMax: cap(1 + Math.floor(i / 4), 5) },
   };
 }
 
@@ -238,14 +246,14 @@ export function paintTerrain(map, seed, loops, biome = 'edge') {
   pat.setTransform(new DOMMatrix().scale(0.6));
   g.fillStyle = pat;
   g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = { edge: 'rgba(4,12,8,0.18)', rot: 'rgba(70,40,12,0.32)', deep: 'rgba(6,16,42,0.36)' }[biome];
+  g.fillStyle = { edge: 'rgba(4,12,8,0.18)', rot: 'rgba(70,40,12,0.32)', deep: 'rgba(6,16,42,0.36)', swamp: 'rgba(28,40,18,0.42)', ancient: 'rgba(32,10,48,0.42)' }[biome];
   g.fillRect(0, 0, c.width, c.height);
 
   // 苔藓光晕：只画一次，后面复用
   const mossGlow = document.createElement('canvas');
   mossGlow.width = mossGlow.height = Math.ceil(K * 2.2);
   { const mg = mossGlow.getContext('2d'), c0 = K * 1.1, gr = mg.createRadialGradient(c0, c0, 0, c0, c0, c0);
-    const mc = biome === 'deep' ? '90,200,220' : biome === 'rot' ? '170,190,80' : '130,220,100';
+    const mc = biome === 'deep' ? '90,200,220' : biome === 'rot' ? '170,190,80' : biome === 'swamp' ? '140,170,90' : biome === 'ancient' ? '190,130,240' : '130,220,100';
     gr.addColorStop(0, 'rgba(' + mc + ',0.16)'); gr.addColorStop(1, 'rgba(' + mc + ',0)'); mg.fillStyle = gr; mg.fillRect(0, 0, c0 * 2, c0 * 2); }
 
   const blobAt = (x, y, r, col) => {
@@ -352,21 +360,35 @@ export function paintTerrain(map, seed, loops, biome = 'edge') {
       g.drawImage(img, x * K + K / 2 - w / 2 + (R() - 0.5) * 4, y * K + K - h + 6, w, h);
     } else if (t === T.ROCK) {
       // 腐木林的石头多半是倒木，森林深处的多半是水晶
-      const kind = biome === 'rot' && R() < 0.55 ? 'log' : biome === 'deep' && R() < 0.45 ? 'crystal' : 'rock';
+      const kind = biome === 'rot' && R() < 0.55 ? 'log' : (biome === 'deep' || biome === 'ancient') && R() < 0.45 ? 'crystal' : biome === 'swamp' && R() < 0.4 ? 'log' : 'rock';
       const img = kind === 'log' ? IMG.rotting_plant : kind === 'crystal' ? IMG.crystal_shard : IMG.moss_rock;
       const w = kind === 'log' ? 46 + R() * 8 : kind === 'crystal' ? 26 + R() * 6 : 34 + R() * 6, h = w * img.height / img.width;
-      if (kind === 'crystal') glows.push([x * K + K / 2, y * K + K / 2, 'rgba(94,234,212,']);
+      if (kind === 'crystal') glows.push([x * K + K / 2, y * K + K / 2, biome === 'ancient' ? 'rgba(192,132,252,' : 'rgba(94,234,212,']);
       g.drawImage(img, x * K + K / 2 - w / 2, y * K + K - h + 3, w, h);
     }
   }
   // 森林深处：整体压暗，再点上发光的小蘑菇和水晶光
-  if (biome === 'deep') {
-    g.fillStyle = 'rgba(8,14,36,0.14)';
+  // 迷雾沼泽：水面浮萍、整片薄雾
+  if (biome === 'swamp') {
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      if (map[y * W + x] !== T.WATER || R() > 0.45) continue;
+      const px = x * K + 4 + R() * 20, py = y * K + 4 + R() * 20;
+      g.fillStyle = '#3f6212'; g.beginPath(); g.arc(px, py, 4 + R() * 3, 0.4, 6.0); g.lineTo(px, py); g.fill();
+      if (R() < 0.25) { g.fillStyle = '#f9a8d4'; g.fillRect(px - 1, py - 2, 3, 3); }
+    }
+    for (let k = 0; k < 60; k++) {
+      const x = R() * c.width, y = R() * c.height, r = 60 + R() * 120, gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, 'rgba(200,215,190,0.07)'); gr.addColorStop(1, 'rgba(200,215,190,0)');
+      g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  }
+  if (biome === 'deep' || biome === 'ancient') {
+    g.fillStyle = biome === 'ancient' ? 'rgba(20,6,30,0.16)' : 'rgba(8,14,36,0.14)';
     g.fillRect(0, 0, c.width, c.height);
     for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
       const t = map[y * W + x];
       if (blocked(t) || t === T.PATH || R() > 0.05) continue;
-      const px = x * K + 6 + R() * 18, py = y * K + 10 + R() * 14, col = pick(['#67e8f9', '#a78bfa', '#5eead4']);
+      const px = x * K + 6 + R() * 18, py = y * K + 10 + R() * 14, col = biome === 'ancient' ? pick(['#c084fc', '#e879f9', '#a78bfa']) : pick(['#67e8f9', '#a78bfa', '#5eead4']);
       glows.push([px + 4, py + 2, col === '#a78bfa' ? 'rgba(167,139,250,' : 'rgba(103,232,249,']);
       for (let i = 0; i < 1 + Math.floor(R() * 3); i++) {
         const ox = px + i * 5, oy = py + (i % 2) * 3;
