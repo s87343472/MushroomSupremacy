@@ -29,7 +29,7 @@ const FOOD = {
 
 // 世界像素宽度（1 格 = 16）
 const FW = { berry: 13, rotting_plant: 22, beetle_dead: 16, animal_carcass: 22, mana_ore: 15, crystal_shard: 13, potion: 10, scroll: 13,
-  ant_dead: 12, slug_dead: 17, boar_dead: 30, fbeetle_dead: 14, fslug_dead: 17, fbig_dead: 24 };
+  ant_dead: 12, slug_dead: 17, boar_dead: 30, fbeetle_dead: 14, fslug_dead: 17, fbig_dead: 24, beetleKing_dead: 24, slugKing_dead: 28, bigLog: 34 };
 
 const MT = {
   ant: { name: '林间小鬼', anim: 'imp_anim', size: 14, hp: 10, speed: 1.7, tier: 1, sense: 2.6, notice: 0.3, chew: 0.45, bite: 3, biteCd: 1, cut: 4, nut: 18 },
@@ -39,6 +39,9 @@ const MT = {
   fbeetle: { name: '蕈甲', anim: 'fbeetle_anim', size: 14, hp: 12, speed: 1.8, tier: 1, sense: 99, notice: 1, chew: 0.35, bite: 3, biteCd: 1, nut: 20, seeker: true },
   fslug: { name: '噬菌蛞蝓', anim: 'fslug_anim', size: 17, hp: 35, speed: 0.95, tier: 2, sense: 99, notice: 1, chew: 0.3, bite: 7, biteCd: 1.1, nut: 45, seeker: true },
   fbig: { name: '巨型噬菌蛞蝓', anim: 'fslug_anim', size: 25, hp: 90, speed: 0.8, tier: 3, sense: 99, notice: 1, chew: 0.25, bite: 12, biteCd: 1.2, nut: 110, seeker: true },
+  // 精英：会主动找你，打死后尸体必出一项特殊能力
+  beetleKing: { name: '甲虫王', anim: 'beetle_anim', size: 27, hp: 140, speed: 1.1, tier: 3, sense: 99, notice: 1, chew: 0.4, bite: 10, biteCd: 1.1, nut: 160, seeker: true, elite: true },
+  slugKing: { name: '史莱姆王', anim: 'slime_anim', size: 31, hp: 220, speed: 0.7, tier: 4, sense: 99, notice: 1, chew: 0.3, bite: 14, biteCd: 1.3, nut: 220, seeker: true, elite: true },
   boar: { name: '森林守卫', img: 'forest_guardian', size: 32, hp: 260, speed: 1.2, tier: 5, sense: 99, notice: 1, chew: 0, bite: 12, biteCd: 1.2, nut: 200, boss: true },
 };
 
@@ -165,7 +168,7 @@ export function newRun(strainId = 'hide') {
   };
   strain.apply(P);
   P.hp = P.maxHp;
-  G = { strain, waveI: 0, waveWarned: false, P, stage: 0, totalTime: 0, pendingLv: 0, modal: false, paused: false, over: false, S: null, split: 1, grade: 1, win: false };
+  G = { strain, P, stage: 0, totalTime: 0, pendingLv: 0, modal: false, paused: false, over: false, S: null, split: 1, grade: 1, win: false };
   startStage(0);
 }
 
@@ -189,7 +192,8 @@ export function startStage(i) {
     aim: null, sel: -1, chewMsgT: 0,
     mat: new Float32Array(W * H), matCount: 0, matT: 0,
     occ: new Uint8Array(W * H), territory: 0, passable: w.map.filter(t => !blocked(t)).length, trees: 0,
-    lureT: 8, sporeT: 0, fruitT: 25, ringT: 30, dika: 0, dikaT: 0, rainT: 60 + Math.random() * 40, rain: 0, scleroUsed: false, holdT: 0,
+    ei: 0, phaseI: -1, warned: false, overtime: false, otT: 0, otN: 0, drought: 0, moleLeft: 0, moleT: 0, moles: [], ping: null,
+    lureT: 8, sporeT: 0, fruitT: 25, ringT: 30, dika: 0, dikaT: 0, rainT: 60 + Math.random() * 40, rain: 0, scleroUsed: false,
   };
   G.S = S;
   fogCanvas = document.createElement('canvas');
@@ -478,7 +482,7 @@ function growBranches(dt) {
   for (const b of S.branches) {
     const t = S.map[Math.floor(b.y) * W + Math.floor(b.x)];
     const mod = t === T.MOSS ? 1.3 : t === T.LITTER ? 1.1 : 1;
-    b.acc += P.grow * mod * dt * (b.grade === 2 ? 0.8 : 1) * (1 + S.dika * 0.1) * (S.rain > 0 ? 1.5 : 1);
+    b.acc += P.grow * mod * dt * (b.grade === 2 ? 0.8 : 1) * (1 + S.dika * 0.1) * (S.rain > 0 ? 1.5 : 1) * (S.drought > 0 ? 0.7 : 1);
     while (b.acc >= 0.5 && b.remain > 0) {
       b.acc -= 0.5;
       const nx = b.x + b.dx * 0.5, ny = b.y + b.dy * 0.5;
@@ -511,6 +515,7 @@ function nearestNode(x, y, r) {
 function computeLight() {
   const S = G.S, P = G.P;
   S.lit.fill(0);
+  let newTiles = 0;
   for (const n of S.nodes) {
     if (!live(n)) continue;
     const r = n.i === 0 ? P.sight + 1.5 : n.outpost ? P.sight + 0.8 : P.sight;
@@ -518,10 +523,12 @@ function computeLight() {
       if (!inMap(tx, ty)) continue;
       const k = ty * W + tx;
       if (S.lit[k]) continue;
-      if ((tx + 0.5 - n.x) ** 2 + (ty + 0.5 - n.y) ** 2 <= r * r) { S.lit[k] = 1; S.explored[k] = 1; }
+      if ((tx + 0.5 - n.x) ** 2 + (ty + 0.5 - n.y) ** 2 <= r * r) { S.lit[k] = 1; if (!S.explored[k]) { S.explored[k] = 1; newTiles++; } }
     }
   }
   for (const f of S.foods) if (S.lit[Math.floor(f.y) * W + Math.floor(f.x)]) f.seen = true;
+  // 探索奖励：第一次照亮的地面给少量经验
+  if (newTiles && S.phase === 'play') gainExp(newTiles * 0.05);
   // 菌根：统计菌丝紧挨着的树
   S.occ.fill(0);
   const trees = new Set();
@@ -589,7 +596,7 @@ function absorbFood(dt) {
     }
     if (f.anchor < 0) continue;
     const rot = P.whiteRot && (f.spr === 'rotting_plant' || f.spr === 'animal_carcass' || f.type === 'corpse') ? 2 : 1;
-    const amt = Math.min(f.nut, P.absorb * (1 + S.dika * 0.1) * f.rate * rot * (onMat(f.x, f.y) ? 1.5 : 1) * dt);
+    const amt = Math.min(f.nut, P.absorb * (S.drought > 0 ? 0.5 : 1) * (1 + S.dika * 0.1) * f.rate * rot * (onMat(f.x, f.y) ? 1.5 : 1) * dt);
     f.nut -= amt;
     gainExp(amt);
     heal(amt * 0.5 * P.healMul);
@@ -644,32 +651,126 @@ function damageCore(dmg, m, silent) {
 }
 
 // ---------- 升级 ----------
-// 虫潮：按整局累计时间触发
-const WAVES = [
-  { t: 60, fbeetle: 3, fslug: 0, fbig: 0 },
-  { t: 300, fbeetle: 4, fslug: 1, fbig: 0 },
-  { t: 600, fbeetle: 5, fslug: 3, fbig: 0 },
-  { t: 900, fbeetle: 6, fslug: 4, fbig: 1 },
-  { t: 1200, fbeetle: 8, fslug: 5, fbig: 2 },
+// ---------- 关卡阶段：探索 → 扩张 → 对抗 → 称霸 ----------
+export const PHASES = [
+  { name: '探索', at: 0, tip: '探索：先摸清周围，找到食物，避开兽径' },
+  { name: '扩张', at: 0.2, tip: '扩张：把菌丝铺开，抢占领地' },
+  { name: '对抗', at: 0.5, tip: '对抗：虫潮和精英要来了，守住你的菌网' },
+  { name: '称霸', at: 0.85, tip: '称霸：守住领地，撑到时间结束就占领这片森林' },
 ];
+export function phaseOf(S) { let k = 0; for (let i = 0; i < PHASES.length; i++) if (S.time >= S.cfg.dur * PHASES[i].at) k = i; return k; }
 
-export function nextWaveIn() {
-  if (!G || G.waveI >= WAVES.length) return -1;
-  return WAVES[G.waveI].t - G.totalTime;
+// ---------- 关卡事件 ----------
+const EVENT_NAME = { wave: '噬菌虫潮', march: '小鬼行军', drought: '干旱', mole: '鼹鼠拱土', elite: '精英来袭', supply: '大树倒下', boss: '森林守卫苏醒' };
+
+export function nextEvent() {
+  const S = G && G.S;
+  if (!S || !S.cfg.events) return null;
+  const e = S.cfg.events[S.ei];
+  if (!e) return null;
+  return { name: e.type === 'elite' ? MT[e.kind].name + '来袭' : EVENT_NAME[e.type], in: e.t - S.time };
 }
 
-function updateWaves() {
-  if (G.waveI >= WAVES.length) return;
-  const w = WAVES[G.waveI];
-  if (!G.waveWarned && G.totalTime >= w.t - 8) {
-    G.waveWarned = true;
-    hooks.toast('地下传来窸窣声……一群噬菌虫正循着气味爬来！', 4);
-    hooks.sfx('wave'); hooks.buzz(120);
+function updateEvents(dt) {
+  const S = G.S, ev = S.cfg.events || [];
+  const ph = phaseOf(S);
+  if (ph !== S.phaseI) { S.phaseI = ph; if (ph > 0 || S.time < 1) { hooks.toast('第 ' + (ph + 1) + ' 阶段 · ' + PHASES[ph].tip, 4); hooks.sfx('level'); } }
+  const e = ev[S.ei];
+  if (e && !S.warned && S.time >= e.t - 6 && e.type !== 'supply') {
+    S.warned = true;
+    const warn = { wave: '地下传来窸窣声……一群噬菌虫正循着气味爬来！', march: '远处传来整齐的脚步声，小鬼们要行军穿过森林了', drought: '空气越来越干，干旱要来了', mole: '地面在微微颤动……有东西在地下拱土', elite: '有个大家伙闻到了你的味道', boss: '整片森林都在震动……' }[e.type];
+    if (warn) { hooks.toast(warn, 4); hooks.sfx('wave'); hooks.buzz(100); }
   }
-  if (G.totalTime >= w.t) {
-    G.waveI++; G.waveWarned = false;
-    for (const k of ['fbeetle', 'fslug', 'fbig']) for (let i = 0; i < w[k]; i++) spawnMonster(k);
+  if (e && S.time >= e.t) { S.ei++; S.warned = false; runEvent(e); }
+  // 加时：时间到了领地还没达标，每 30 秒来一波
+  if (S.overtime) {
+    S.otT -= dt;
+    if (S.otT <= 0) { S.otT = 30; S.otN++; runEvent({ type: 'wave', fb: 3 + S.otN * 2, fs: 1 + S.otN, fg: S.otN > 2 ? 1 : 0 }); }
+  }
+  if (S.drought > 0) { S.drought -= dt; if (S.drought <= 0) hooks.toast('干旱结束了'); }
+  // 鼹鼠：预警圈 2.5 秒后拱翻那一片菌丝
+  if (S.moleLeft > 0) { S.moleT -= dt; if (S.moleT <= 0) { S.moleT = 6; S.moleLeft--; startMole(); } }
+  for (const mo of S.moles) {
+    mo.t -= dt;
+    if (mo.t <= 0 && !mo.done) {
+      mo.done = true;
+      for (const n of S.nodes) if (live(n) && n.i !== 0 && Math.hypot(n.x - mo.x, n.y - mo.y) < 1.8) killNode(n, true);
+      const c = S.nodes[0];
+      if (Math.hypot(c.x - mo.x, c.y - mo.y) < 1.8) damageCore(12, null);
+      burst(mo.x, mo.y, '#8a6a44', 22);
+      hooks.buzz(80);
+    }
+  }
+  S.moles = S.moles.filter(mo => mo.t > -0.6);
+}
+
+function runEvent(e) {
+  const S = G.S;
+  if (e.type === 'wave') {
+    for (const [k, n] of [['fbeetle', e.fb || 0], ['fslug', e.fs || 0], ['fbig', e.fg || 0]]) for (let i = 0; i < n; i++) spawnMonster(k);
     hooks.toast('噬菌虫潮来了！屏幕边缘的红色箭头是它们的方向', 4);
+    hooks.sfx('wave');
+  } else if (e.type === 'march') {
+    startMarch(e.n);
+  } else if (e.type === 'drought') {
+    S.drought = e.dur;
+    hooks.toast('干旱！' + e.dur + ' 秒内吸收减半、土壤没有养分、菌丝长得慢', 4);
+  } else if (e.type === 'mole') {
+    S.moleLeft = e.n; S.moleT = 0;
+  } else if (e.type === 'elite') {
+    spawnMonster(e.kind);
+    hooks.toast(MT[e.kind].name + '来了！打倒它会掉落一项特殊能力', 4);
+    hooks.sfx('wave');
+  } else if (e.type === 'supply') {
+    dropSupply();
+  } else if (e.type === 'boss') {
+    if (!S.bossOut) { S.bossOut = true; spawnMonster('boar'); hooks.toast('森林守卫苏醒了！击倒它就能直接称霸', 5); }
+  }
+}
+
+function startMole() {
+  const S = G.S, c = S.nodes[0];
+  const cand = S.nodes.filter(n => live(n) && n.i !== 0 && Math.hypot(n.x - c.x, n.y - c.y) > 2.5);
+  if (!cand.length) return;
+  const n = cand[Math.floor(R() * cand.length)];
+  S.moles.push({ x: n.x, y: n.y, t: 2.5 });
+}
+
+// 行军：一队小鬼从地图一侧横穿到另一侧，踩断路上的菌丝
+function startMarch(n) {
+  const S = G.S, c = S.nodes[0];
+  const horiz = R() < 0.5, dir = R() < 0.5 ? 1 : -1;
+  const across = horiz ? c.y : c.x;
+  for (let i = 0; i < n; i++) {
+    const off = (i - n / 2) * 1.2 + (R() - 0.5) * 2;
+    let sx, sy, tx, ty;
+    if (horiz) { sy = ty = Math.max(3, Math.min(H - 4, across + off)); sx = dir > 0 ? 3 : W - 4; tx = dir > 0 ? W - 4 : 3; }
+    else { sx = tx = Math.max(3, Math.min(W - 4, across + off)); sy = dir > 0 ? 3 : H - 4; ty = dir > 0 ? H - 4 : 3; }
+    const path = findPath(S.map, sx, sy, tx, ty);
+    if (!path) continue;
+    const mt = MT.ant;
+    S.monsters.push({
+      type: 'ant', x: sx + 0.5, y: sy + 0.5, hp: mt.hp, maxHp: mt.hp, state: 'march', path, march: true,
+      loop: null, li: 0, dir: 1, wait: 0, noticeT: 9, anim: R() * 2, face: 1, stun: i * 0.35, chews: 0, target: null,
+      biteT: 0, bindCheck: 0, bound: false, held: false, power: 0, flash: 0, poisonT: 0, alertT: 0, repath: 0,
+    });
+  }
+  hooks.toast('小鬼行军！它们会踩断路上的菌丝', 4);
+}
+
+// 补给：远处倒下一棵大树，是一大块腐木
+function dropSupply() {
+  const S = G.S, c = S.nodes[0];
+  for (let t = 0; t < 200; t++) {
+    const a = R() * Math.PI * 2, d = 9 + R() * 10;
+    const x = Math.floor(c.x + Math.cos(a) * d), y = Math.floor(c.y + Math.sin(a) * d);
+    if (!inMap(x, y) || blocked(S.map[y * W + x])) continue;
+    S.foods.push({ type: 'bigLog', spr: 'bigLog', name: '倒下的大树', x: x + 0.5, y: y + 0.5, nut: 160, max: 160, rate: 1.2, r: 0.9, anchor: -1, seen: true, sparkT: 0, skill: ['random', 0.3] });
+    reveal(x + 0.5, y + 0.5, 2);
+    S.lightDirty = true;
+    S.ping = { x: x + 0.5, y: y + 0.5, t: 8 };
+    hooks.toast('远处有一棵大树倒下了，那是一大块腐木（地图上闪烁的位置）', 4);
+    return;
   }
 }
 
@@ -873,7 +974,8 @@ function killMonster(m) {
   burst(m.x, m.y, '#e0c0ff', 14);
   hooks.sfx('kill');
   const nut = mt.nut * G.P.corpseMul;
-  S.foods.push({ type: 'corpse', spr: m.type + '_dead', name: mt.name + '尸体', x: m.x, y: m.y, nut, max: nut, rate: 1.2, r: 0.6, anchor: -1, seen: true, sparkT: 0 });
+  if (mt.elite) hooks.toast(mt.name + '倒下了！吃掉它的尸体必定获得一项特殊能力', 4);
+  S.foods.push({ type: 'corpse', skill: mt.elite ? ['random', 1] : null, spr: m.type + '_dead', name: mt.name + '尸体', x: m.x, y: m.y, nut, max: nut, rate: 1.2, r: 0.6, anchor: -1, seen: true, sparkT: 0 });
   if (mt.boss) { hooks.toast('森林守卫倒下了！整片森林都在你的菌丝之下。', 5); G.bossDown = true; }
   else if (G.P.cordyceps) {
     if (plantOutpost(m.x, m.y)) {
@@ -934,6 +1036,12 @@ function updateMonster(m, dt) {
   }
 
   switch (m.state) {
+    case 'march': {
+      if (moveAlong(m, sp * 1.1, dt)) { m.dead = true; break; }
+      const n = nearestNode(m.x, m.y, 0.5);
+      if (n && n.i !== 0) killNode(n, true);
+      break;
+    }
     case 'seek': {
       // 循着气味找最近的菌丝
       m.repath -= dt;
@@ -1056,14 +1164,15 @@ export function update(dt) {
   heal(P.regen * dt);
   // 土壤养分：一直有，但经验随等级递减，只够保命，升级还得靠外出觅食
   // 每格菌毯都算作根系，养分随面积增加
-  heal(SOIL_HEAL * P.soilMul * (P.soilHeal || 1) * (S.soil + S.matCount * 0.02) * dt);
-  gainExp(SOIL_EXP * P.soilMul * (S.soil + S.matCount * 0.03) / P.level * dt);
+  if (S.drought <= 0) heal(SOIL_HEAL * P.soilMul * (P.soilHeal || 1) * (S.soil + S.matCount * 0.02) * dt);
+  if (S.drought <= 0) gainExp(SOIL_EXP * P.soilMul * (S.soil + S.matCount * 0.03) / P.level * dt);
 
   if (P.invulT > 0) P.invulT -= dt;
-  updateWaves();
+  updateEvents(dt);
+  if (S.ping) { S.ping.t -= dt; if (S.ping.t <= 0) S.ping = null; }
   // 下雨：菌丝长得快，雨声掩护，更容易出菇
   if (S.rain > 0) { S.rain -= dt; if (S.rain <= 0) { S.rainT = 70 + R() * 50; hooks.toast('雨停了'); } }
-  else { S.rainT -= dt; if (S.rainT <= 0) { S.rain = 22; hooks.toast('下雨了：菌丝长得更快，雨声也掩护了你', 3); } }
+  else if (S.drought <= 0) { S.rainT -= dt; if (S.rainT <= 0) { S.rain = 22; hooks.toast('下雨了：菌丝长得更快，雨声也掩护了你', 3); } }
   if (P.fruit) {
     S.fruitT -= dt * (S.rain > 0 ? 2.5 : 1);
     if (S.fruitT <= 0) { S.fruitT = 30 / P.fruit * P.fruitMul; sproutFruit(); }
@@ -1116,16 +1225,17 @@ export function update(dt) {
     hooks.toast('菌核休眠！你缩成一团熬过了这一击', 3.5);
   }
   if (P.hp <= 0) { P.hp = 0; G.over = true; G.win = false; hooks.end(); return; }
+  // 过关：撑到本关时间结束，且领地达标；不达标就进入加时，虫潮不断，直到达标
   const goal = S.cfg.goal;
-  if (S.cfg.spawn.boss) {
-    // 最后一关：领地达标惊醒守卫；击倒它，或在它面前守住领地 90 秒
-    if (!S.bossOut && S.territory >= goal) { S.bossOut = true; spawnMonster('boar'); hooks.toast('你的菌网惊醒了森林守卫！击倒它，或守住领地 90 秒', 5); }
-    if (S.bossOut && !G.bossDown && S.territory >= goal) S.holdT += dt;
-    if (G.bossDown || S.holdT >= 90) { G.over = true; G.win = true; hooks.end(); return; }
-  } else if (S.territory >= goal) {
-    G.modal = true;
-    hooks.stageClear();
-    return;
+  if (S.cfg.final && G.bossDown) { G.over = true; G.win = true; hooks.end(); return; }
+  if (S.time >= S.cfg.dur) {
+    if (S.territory >= goal) {
+      if (S.cfg.final) { G.over = true; G.win = true; hooks.end(); return; }
+      G.modal = true;
+      hooks.stageClear();
+      return;
+    }
+    if (!S.overtime) { S.overtime = true; S.otT = 8; hooks.toast('时间到了，但领地还没达标！加时中，虫潮会越来越多', 5); }
   }
   if (G.pendingLv > 0 && !G.modal) { G.modal = true; hooks.levelUp(); }
 }
@@ -1341,8 +1451,32 @@ export function render(now) {
   ctx.drawImage(fogCanvas, 0, 0, W * 16, H * 16);
   ctx.imageSmoothingEnabled = false;
 
+  for (const mo of S.moles) {
+    if (mo.done) continue;
+    const k = 1 - mo.t / 2.5;
+    ctx.strokeStyle = 'rgba(239,68,68,' + (0.5 + 0.5 * Math.sin(t * 12)) + ')';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(mo.x * 16, mo.y * 16, 1.8 * 16, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(120,80,40,' + 0.35 * k + ')';
+    ctx.beginPath(); ctx.arc(mo.x * 16, mo.y * 16, 1.8 * 16 * k, 0, Math.PI * 2); ctx.fill();
+  }
+  if (S.ping) {
+    ctx.strokeStyle = 'rgba(251,191,36,' + (0.4 + 0.6 * Math.abs(Math.sin(t * 4))) + ')';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(S.ping.x * 16, S.ping.y * 16, 14 + 6 * Math.sin(t * 4), 0, Math.PI * 2); ctx.stroke();
+  }
+
   // ---- 屏幕空间覆盖层 ----
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (S.drought > 0) { ctx.fillStyle = 'rgba(160,90,20,0.16)'; ctx.fillRect(0, 0, vw, vh); }
+  if (S.ping) {
+    const p = toScreen(S.ping.x, S.ping.y);
+    if (p.x < 0 || p.x > vw || p.y < 0 || p.y > vh) {
+      const cx = vw / 2, cy = vh / 2, dx = p.x - cx, dy = p.y - cy;
+      const k = Math.min((vw / 2 - 26) / Math.max(1, Math.abs(dx)), (vh / 2 - 26) / Math.max(1, Math.abs(dy)));
+      ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(cx + dx * k, cy + dy * k, 7, 0, Math.PI * 2); ctx.fill();
+    }
+  }
   if (S.rain > 0) {
     const a = Math.min(1, S.rain / 2, (22 - S.rain) / 2);
     ctx.fillStyle = 'rgba(20,40,70,' + 0.18 * a + ')';
@@ -1383,7 +1517,7 @@ export function render(now) {
 
   // 噬菌虫方向箭头（看不见的那些）
   for (const m of S.monsters) {
-    if (!MT[m.type].seeker) continue;
+    if (!MT[m.type].seeker && !m.march) continue;
     const p = toScreen(m.x, m.y);
     const inView = p.x > 0 && p.x < vw && p.y > 0 && p.y < vh;
     if (inView && S.lit[Math.floor(m.y) * W + Math.floor(m.x)]) continue;

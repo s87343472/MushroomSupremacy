@@ -75,5 +75,8 @@ export async function loadAssets(onProgress) {
   IMG.fbeetle_dead = deadVersion(tint(IMG.beetle, fb));
   IMG.fslug_dead = deadVersion(tint(IMG.slime, fs));
   IMG.fbig_dead = IMG.fslug_dead;
+  IMG.beetleKing_dead = IMG.beetle_dead;
+  IMG.slugKing_dead = IMG.slug_dead;
+  IMG.bigLog = IMG.rotting_plant;
   try { await document.fonts.load('16px Silkscreen'); } catch (e) { /* 字体加载失败就用系统字体 */ }
 }

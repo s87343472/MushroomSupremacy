@@ -181,7 +181,7 @@ function enterSitePhase() {
   show('hud', false); show('controls', false);
   show('siteBar');
   $('siteTitle').textContent = `第${game.G.stage + 1}关 · ${cfg.name}`;
-  $('siteDesc').innerHTML = cfg.desc + `<br>目标：菌丝占领这片森林 <b>${Math.round(cfg.goal * 100)}%</b> 的土地。先选一个落点看看周围。`;
+  $('siteDesc').innerHTML = cfg.desc + `<br>目标：撑过 <b>${cfg.dur / 60} 分钟</b>，结束时菌丝占领这片森林 <b>${Math.round(cfg.goal * 100)}%</b> 的土地。期间会有虫潮、行军、干旱、鼹鼠和精英怪。`;
   $('siteInfo').textContent = '';
   $('rootBtn').disabled = true;
   const box = $('siteBtns');
@@ -336,13 +336,18 @@ function updateHud(dt) {
   $('terrFill').style.width = Math.min(100, terr / (goal * 1.25) * 100) + '%';
   $('terrGoal').style.left = (100 / 1.25) + '%';
   let tt = `${Math.round(terr * 100)}% / 目标 ${Math.round(goal * 100)}%`;
-  if (S.bossOut && !G.bossDown) tt = `守住领地 ${Math.max(0, Math.ceil(90 - S.holdT))} 秒`;
+  if (S.overtime) tt += ' · 加时中！';
+  else if (terr >= goal) tt += ' · 已达标';
   $('terrText').textContent = tt;
   const grade = P.cordUnlocked ? G.grade : 1;
   const n = Math.min(G.split, P.maxSplit);
   const cost = P.cost * (grade === 2 ? 2 : 1) * n;
+  const mmss = v => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`;
+  const ne = game.nextEvent();
+  const ph = game.phaseOf(S);
+  $('evTag').textContent = `【${game.PHASES[ph].name}】${ph + 1}/4 · ${mmss(Math.min(S.time, S.cfg.dur))}/${mmss(S.cfg.dur)}` + (ne && ne.in > 0 ? ` · ${ne.name} ${mmss(ne.in)}` : '');
   $('stats').textContent = `土壤${game.soilLabel(S.soil)} · 分裂 -${Math.round(cost * 10) / 10} 生命 · 长度 ${P.reach} 格 · 隐蔽 ${Math.round(P.stealth * 100)}%` +
-    (P.bind ? ` · 缠绕 ${P.bind}` : '') + (P.mat ? ` · 菌毯 ${S.matCount} 格` : '') + (P.myco ? ` · 共生树 ${S.trees}` : '') + (() => { const w = game.nextWaveIn(); return w > 0 ? ` · 虫潮 ${Math.floor(w / 60)}:${String(Math.floor(w % 60)).padStart(2, '0')}` : ''; })() + (P.precise ? ' · 精准' : ' · 只能定方向');
+    (P.bind ? ` · 缠绕 ${P.bind}` : '') + (P.mat ? ` · 菌毯 ${S.matCount} 格` : '') + (P.myco ? ` · 共生树 ${S.trees}` : '') + (P.precise ? ' · 精准' : ' · 只能定方向');
   show('sporeBtn', P.sporeShot);
   if (P.sporeShot) {
     const sc = game.sporeLeft();
