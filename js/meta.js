@@ -41,3 +41,4 @@ export function buyTalent(id) {
   saveMeta();
   return true;
 }
+

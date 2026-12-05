@@ -76,14 +76,34 @@ function renderTalents() {
 }
 
 // ---------- 开局与选点 ----------
-$('startBtn').onclick = startRun;
-$('againBtn').onclick = startRun;
+$('startBtn').onclick = openStrains;
+$('againBtn').onclick = openStrains;
+
+function openStrains() {
+  renderStrains();
+  show('strains');
+}
+
+function renderStrains() {
+  const list = $('strainList');
+  list.innerHTML = '';
+  for (const st of game.STRAINS) {
+    const div = document.createElement('div');
+    div.className = 'strain';
+    div.innerHTML = `<h3>${st.name}<small>${st.fungus} · 偏${game.TAGS[st.tag]}</small></h3><p>${st.desc}</p><p>${st.trait}</p><p class="bio">自然界：${st.bio}</p>`;
+    const b = document.createElement('button');
+    b.className = 'main'; b.textContent = '以「' + st.name + '」开局';
+    b.onclick = () => startRun(st.id);
+    div.appendChild(b);
+    list.appendChild(div);
+  }
+}
 $('homeBtn').onclick = () => { show('end', false); show('title'); refreshTitle(); };
 
-function startRun() {
+function startRun(strainId) {
   if (!muted) bgm.play().catch(() => {});
-  ['title', 'end', 'talents', 'help'].forEach(id => show(id, false));
-  game.newRun();
+  ['title', 'end', 'talents', 'help', 'strains'].forEach(id => show(id, false));
+  game.newRun(strainId);
   enterSitePhase();
 }
 
@@ -151,7 +171,7 @@ $('pauseBtn').onclick = () => {
     const u = game.UPGRADES.find(x => x.id === id);
     return u ? u.name + (n > 1 ? '×' + n : '') : id;
   });
-  $('pauseInfo').innerHTML = `已获得进化：${taken.join('、') || '无'}<br>特殊能力：${P.skills.join('、') || '无'}`;
+  $('pauseInfo').innerHTML = `起手：${game.G.strain.name}（${game.G.strain.fungus}） · 特性槽 ${game.slotsUsed(P)}/${game.SLOT_MAX}<br>已获得进化：${taken.join('、') || '无'}<br>特殊能力：${P.skills.join('、') || '无'}`;
   show('pause');
 };
 $('resumeBtn').onclick = () => { game.G.paused = false; show('pause', false); show('help', false); };
@@ -169,7 +189,10 @@ game.hooks.levelUp = () => {
     const b = document.createElement('button');
     b.className = 'card';
     const n = G.P.taken[u.id] || 0;
-    b.innerHTML = `<b>${u.name}${u.max > 1 ? ` <small>(${n}/${u.max})</small>` : ''}</b><span>${u.desc}</span>${u.bio ? `<i>自然界：${u.bio}</i>` : ''}`;
+    const tag = game.tagOf(u.id);
+    const slot = game.isSpecial(u.id) ? (n ? '已有，升级不占新槽' : `占特性槽 ${game.slotsUsed(G.P) + 1}/${game.SLOT_MAX}`) : '';
+    b.innerHTML = `<b>${u.name}${u.max > 1 ? ` <small>(${n}/${u.max})</small>` : ''}<em class="chip">${tag ? game.TAGS[tag] : '通用'}</em></b><span>${u.desc}</span>` +
+      (slot ? `<small class="slot">${slot}</small>` : '') + `${u.bio ? `<i>自然界：${u.bio}</i>` : ''}`;
     b.onclick = () => {
       game.chooseUpgrade(u);
       show('levelup', false);
@@ -248,7 +271,7 @@ function updateHud(dt) {
   const n = Math.min(G.split, P.maxSplit);
   const cost = P.cost * (grade === 2 ? 2 : 1) * n;
   $('stats').textContent = `土壤${game.soilLabel(S.soil)} · 分裂 -${Math.round(cost * 10) / 10} 生命 · 长度 ${P.reach} 格 · 隐蔽 ${Math.round(P.stealth * 100)}%` +
-    (P.bind ? ` · 缠绕 ${P.bind}` : '') + (P.mat ? ` · 菌毯 ${S.matCount} 格` : '') + (P.myco ? ` · 共生树 ${S.trees}` : '') + (P.precise ? ' · 精准' : ' · 只能定方向');
+    (P.bind ? ` · 缠绕 ${P.bind}` : '') + (P.mat ? ` · 菌毯 ${S.matCount} 格` : '') + (P.myco ? ` · 共生树 ${S.trees}` : '') + (() => { const w = game.nextWaveIn(); return w > 0 ? ` · 虫潮 ${Math.floor(w / 60)}:${String(Math.floor(w % 60)).padStart(2, '0')}` : ''; })() + (P.precise ? ' · 精准' : ' · 只能定方向');
   show('sporeBtn', P.sporeShot);
   if (P.sporeShot) {
     const sc = game.sporeLeft();

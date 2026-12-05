@@ -34,6 +34,21 @@ function deadVersion(src, sx = 0, sw = src.width) {
   return c;
 }
 
+function tint(src, f) {
+  const c = document.createElement('canvas');
+  c.width = src.width; c.height = src.height;
+  const g = c.getContext('2d');
+  g.drawImage(src, 0, 0);
+  const im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const [r, gg, b] = f(d[i], d[i + 1], d[i + 2]);
+    d[i] = Math.min(255, r); d[i + 1] = Math.min(255, gg); d[i + 2] = Math.min(255, b);
+  }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+
 export async function loadAssets(onProgress) {
   const meta = await (await fetch('assets/meta.json')).json();
   const jobs = [
@@ -52,5 +67,13 @@ export async function loadAssets(onProgress) {
   IMG.ant_dead = deadVersion(IMG.imp);
   IMG.slug_dead = deadVersion(IMG.slime);
   IMG.boar_dead = deadVersion(IMG.forest_guardian);
+  // 噬菌虫：用现有素材重新上色
+  const fb = (r, g, b) => [g * 1.05 + 25, b * 0.45 + r * 0.3, r * 0.45];
+  const fs = (r, g, b) => [g * 0.95 + 30, g * 0.55 + 10, b * 0.3];
+  ANIM.fbeetle_anim = { ...ANIM.beetle_anim, img: tint(IMG.beetle_anim, fb) };
+  ANIM.fslug_anim = { ...ANIM.slime_anim, img: tint(IMG.slime_anim, fs) };
+  IMG.fbeetle_dead = deadVersion(tint(IMG.beetle, fb));
+  IMG.fslug_dead = deadVersion(tint(IMG.slime, fs));
+  IMG.fbig_dead = IMG.fslug_dead;
   try { await document.fonts.load('16px Silkscreen'); } catch (e) { /* 字体加载失败就用系统字体 */ }
 }
