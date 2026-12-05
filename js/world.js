@@ -38,7 +38,7 @@ export function stageConfig(i) {
   const n = i + 1;
   const dur = 360 + 30 * Math.floor(i / 5);            // 6 / 6.5 / 7 分钟
   const grace = i === 0 ? 180 : 90;                     // 潜伏期（苟着起手更长）
-  const diff = 1 + i * 0.16;                            // 怪物强度倍率
+  const diff = 1 + i * 0.24;                            // 怪物强度倍率
   const boss = n % 5 === 0;
   const hard = n > 10;                                  // 11 关起出现能破坏菌丝的敌人
   const ev = [];
@@ -47,7 +47,7 @@ export function stageConfig(i) {
   // 虫潮：潜伏期结束后每 60~70 秒一波，越来越大
   let k = 0;
   for (let t = grace + 15; t < dur - 25; t += 65 - Math.min(15, i)) {
-    ev.push({ t, type: 'wave', fb: 2 + Math.floor(i * 0.8) + k, fs: Math.floor((i + k) / 2), fg: i >= 5 ? Math.floor((i - 3 + k) / 4) : 0, fire: n >= 11 ? 1 + Math.floor(k / 2) : 0,
+    ev.push({ t, type: 'wave', fb: 3 + Math.floor(i * 1.1) + k * 2, fs: Math.floor((i + k) / 2), fg: i >= 5 ? Math.floor((i - 3 + k) / 4) : 0, fire: n >= 11 ? 1 + Math.floor(k / 2) : 0,
       thunder: n >= 12 ? 1 + Math.floor(k / 3) : 0, acid: n >= 13 ? (k % 2 === 0 ? 1 : 0) + Math.floor(k / 3) : 0, slash: n >= 14 ? 1 + Math.floor(k / 3) : 0 });
     k++;
   }
@@ -59,6 +59,7 @@ export function stageConfig(i) {
   ev.sort((a, c) => a.t - c.t);
   return {
     ...b, n, name: b.name + ' · 第 ' + n + ' 关', biome: b.name, dur, grace, diff, boss, hard, final: n === STAGE_COUNT,
+    hives: 1 + Math.floor(i / 3), hiveHp: 260 * (1 + i * 0.2), hiveEvery: Math.max(18, 34 - i),
     specials: ['火甲虫', '雷角甲', '腐蚀史莱姆', '刃螳螂'].slice(0, hard ? Math.min(4, n - 10) : 0),
     events: ev,
     spawn: { ant0: 3 + Math.min(4, Math.floor(i / 2)), beetle0: 1 + Math.floor(i / 3), slug0: i >= 5 ? 1 : 0,

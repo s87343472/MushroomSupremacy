@@ -14,9 +14,9 @@ export const TIER_REQ = [0, 150, 500];
 
 export const TALENTS = [
   // 基础
-  { id: 'b_hp', branch: 'base', tier: 0, name: '坚韧孢壁', desc: '生命上限 +6', max: 10, base: 15 },
+  { id: 'b_hp', branch: 'base', tier: 0, name: '坚韧孢壁', desc: '生命上限 +4', max: 10, base: 15 },
   { id: 'b_grow', branch: 'base', tier: 0, name: '萌发', desc: '菌丝生长速度 +4%', max: 10, base: 15 },
-  { id: 'b_absorb', branch: 'base', tier: 0, name: '腐食', desc: '吸收速度 +4%', max: 10, base: 15 },
+  { id: 'b_absorb', branch: 'base', tier: 0, name: '腐食', desc: '吸收速度 +3%', max: 10, base: 15 },
   { id: 'b_reach', branch: 'base', tier: 1, name: '远伸', desc: '菌丝长度 +0.25 格', max: 8, base: 35 },
   { id: 'b_cost', branch: 'base', tier: 1, name: '节俭分裂', desc: '分裂消耗 -0.25 生命', max: 8, base: 35 },
   { id: 'b_soil', branch: 'base', tier: 1, name: '厚土', desc: '土壤养分 +10%', max: 5, base: 35 },
@@ -40,8 +40,8 @@ export const TALENTS = [
   { id: 'p_luck', branch: 'spore', tier: 1, name: '元素直觉', desc: '升级时更容易刷到元素类能力', max: 3, base: 40 },
   { id: 'p_reward', branch: 'spore', tier: 2, name: '孢子丰收', desc: '结算获得的孢子 +6%', max: 5, base: 100 },
   // 续航
-  { id: 'c_regen', branch: 'sustain', tier: 0, name: '自愈', desc: '每秒回复 0.1 生命', max: 8, base: 15 },
-  { id: 'c_heal', branch: 'sustain', tier: 0, name: '汲取', desc: '营养送达时的回血 +10%', max: 8, base: 15 },
+  { id: 'c_regen', branch: 'sustain', tier: 0, name: '自愈', desc: '每秒回复 0.05 生命', max: 8, base: 15 },
+  { id: 'c_heal', branch: 'sustain', tier: 0, name: '汲取', desc: '营养送达时的回血 +6%', max: 8, base: 15 },
   { id: 'c_smoke', branch: 'sustain', tier: 1, name: '技能专精', desc: '本体技能冷却 -6%', max: 5, base: 35 },
   { id: 'c_luck', branch: 'sustain', tier: 1, name: '防御直觉', desc: '升级时更容易刷到防御类能力', max: 3, base: 40 },
   { id: 'c_slot', branch: 'sustain', tier: 2, name: '多面手', desc: '特性槽 +1（一局能学 9 种特殊能力）', max: 1, base: 400 },

@@ -225,7 +225,32 @@ function crown(gold = ['#7c4a03', '#d4a017', '#fcd34d', '#fff7c2'], gem = '#ef44
   return toCanvas(g);
 }
 
+// 虫巢：土丘 + 几个洞口 + 洞里发红光的眼睛 + 顶上的甲壳尖刺
+function hive() {
+  const g = grid();
+  const dirt = ['#3a2414', '#6b4426', '#946038', '#c08a5a'];
+  for (let y = 6; y <= 29; y++) for (let x = 2; x <= 29; x++) {
+    const nx = (x + 0.5 - 16) / 14, ny = (y + 0.5 - 29) / 23;
+    if (nx * nx + ny * ny > 1 || y > 29) continue;
+    const v = -nx * 0.5 - ny * 0.6 + (((x * 7 + y * 13) % 5) - 2) * 0.06;
+    put(g, x, y, v > 0.75 ? dirt[3] : v > 0.35 ? dirt[2] : v > -0.1 ? dirt[1] : dirt[0]);
+  }
+  // 甲壳尖刺
+  for (const [px, top] of [[10, 5], [16, 2], [22, 5]]) for (let y = top; y < top + 7; y++) {
+    const hw = (y - top) * 0.35;
+    for (let x = Math.round(px - hw); x <= Math.round(px + hw); x++) put(g, x, y, x <= px ? '#7f1d1d' : '#450a0a');
+  }
+  // 洞口和红眼
+  for (const [cx, cy, r] of [[11, 18, 2.5], [21, 17, 2], [16, 24, 3]]) {
+    for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) if ((x - cx) ** 2 + ((y - cy) * 1.3) ** 2 <= r * r) put(g, x, y, '#140a06');
+    put(g, cx - 1, cy, '#ef4444'); put(g, cx + 1, cy, '#ef4444'); put(g, cx - 1, cy - 1, '#fca5a5');
+  }
+  outline(g, '#1a0d06');
+  return toCanvas(g);
+}
+
 export function buildArt(IMG) {
+  IMG.hive = hive();
   IMG.sh_receiver = receiver();
   IMG.sh_shooter = shooter();
   IMG.sh_fog = fog();

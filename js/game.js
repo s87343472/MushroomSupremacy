@@ -2,10 +2,10 @@
 // 菌丝在地下：怪物看不见也碰不到（11 关起的特殊敌人和地下怪除外）。
 // 怪物只攻击露出地面的本体和地上菇。营养沿菌丝运回本体或地上菇才算经验。
 import { W, H, T, STAGE_COUNT, stageConfig, blocked, inMap, generate, findPath, paintTerrain, rng } from './world.js';
-import { IMG, ANIM } from './sprites.js';
+import { IMG, ANIM, tintCap } from './sprites.js';
 import { rank } from './meta.js';
 
-export const hooks = { toast() {}, levelUp() {}, stageClear() {}, end() {}, site() {}, sfx() {}, buzz() {} };
+export const hooks = { toast() {}, levelUp() {}, evolve() {}, stageClear() {}, end() {}, site() {}, sfx() {}, buzz() {}, select() {} };
 export const settings = { hiRes: true };
 export let G = null;
 
@@ -13,19 +13,19 @@ let R = Math.random;
 let canvas, ctx, dpr = 1, vw = 0, vh = 0;
 let fogCanvas, fogCtx, fogImg, matCanvas, matCtx, matImg;
 
-export const SOIL_EXP = 0.3, SOIL_HEAL = 0.3;
+export const SOIL_EXP = 0.3, SOIL_HEAL = 0.18;
 export function needExp(lv) { return Math.round(12 + 9 * Math.pow(lv, 1.42)); }
 
 // ---------- 食物 ----------
 const FOOD = {
   leaves: { name: '腐烂浆果', spr: 'berry', nut: 14, rate: 1, r: 0.45 },
   log: { name: '腐木', spr: 'rotting_plant', nut: 46, rate: 0.7, r: 0.65 },
-  dbeetle: { name: '甲虫尸体', spr: 'beetle_dead', nut: 26, rate: 1, r: 0.5, skill: ['shell', 0.15] },
+  dbeetle: { name: '甲虫尸体', spr: 'beetle_dead', nut: 26, rate: 1, r: 0.5 },
   mouse: { name: '兽骨残骸', spr: 'animal_carcass', nut: 50, rate: 1, r: 0.6 },
-  bird: { name: '魔力矿石', spr: 'mana_ore', nut: 40, rate: 0.8, r: 0.5, skill: ['glow', 0.2] },
-  crystal: { name: '晶石碎片', spr: 'crystal_shard', nut: 30, rate: 0.8, r: 0.45, skill: ['venom', 0.2] },
-  dew: { name: '遗落药剂', spr: 'potion', nut: 10, rate: 1.5, r: 0.4, skill: ['dew', 0.3] },
-  scroll: { name: '古旧卷轴', spr: 'scroll', nut: 16, rate: 1, r: 0.45, skill: ['random', 0.5] },
+  bird: { name: '魔力矿石', spr: 'mana_ore', nut: 40, rate: 0.8, r: 0.5 },
+  crystal: { name: '晶石碎片', spr: 'crystal_shard', nut: 30, rate: 0.8, r: 0.45 },
+  dew: { name: '遗落药剂', spr: 'potion', nut: 10, rate: 1.5, r: 0.4 },
+  scroll: { name: '古旧卷轴', spr: 'scroll', nut: 16, rate: 1, r: 0.45 },
 };
 const FW = { berry: 13, rotting_plant: 22, beetle_dead: 16, animal_carcass: 22, mana_ore: 15, crystal_shard: 13, potion: 10, scroll: 13,
   ant_dead: 12, slug_dead: 17, boar_dead: 30, fbeetle_dead: 14, fslug_dead: 17, fbig_dead: 24, beetleKing_dead: 24, slugKing_dead: 28, burner_dead: 16, thunder_dead: 16, acid_dead: 18, slasher_dead: 13, queen_dead: 30, swamp_dead: 34, bigLog: 34 };
@@ -54,12 +54,12 @@ const MT = {
 // ---------- 地上菇 ----------
 export const TT = {
   receiver: { name: '小蘑菇', cost: 12, hp: 25, size: 16, desc: '营养中转站：附近的营养送到这里就算数' },
-  shooter: { name: '孢子射手', cost: 30, hp: 30, size: 20, range: 4, dmg: 5, cd: 0.9, desc: '向最近的敌人喷射孢子' },
-  fog: { name: '毒雾菇', cost: 40, hp: 35, size: 20, range: 2.5, dps: 3, cd: 2, desc: '周期性放出毒雾，周围敌人持续掉血' },
-  halluc: { name: '致幻菇', cost: 45, hp: 30, size: 21, range: 3, cd: 7, desc: '喷出致幻孢子，周围敌人迷失方向乱走' },
-  bind: { name: '缠绕菇', cost: 40, hp: 40, size: 21, range: 2.2, dps: 3, desc: '伸出菌索缠住附近的敌人，越缠越虚' },
-  glow: { name: '光菇', cost: 45, hp: 140, size: 25, armor: 0.3, taunt: 5, desc: '血厚皮硬，会发光，把附近的敌人都吸引过来' },
-  trap: { name: '陷阱菇', cost: 30, hp: 20, size: 18, trigger: 1.1, dmg: 30, aoe: 1.6, rearm: 12, desc: '藏起来不会被攻击，敌人靠近就炸开' },
+  shooter: { name: '孢子射手', cost: 35, hp: 30, size: 20, range: 4, dmg: 5, cd: 0.9, desc: '向最近的敌人喷射孢子' },
+  fog: { name: '毒雾菇', cost: 55, hp: 35, size: 20, range: 2.5, dps: 3, cd: 2, desc: '周期性放出毒雾，周围敌人持续掉血' },
+  halluc: { name: '致幻菇', cost: 60, hp: 30, size: 21, range: 3, cd: 7, desc: '喷出致幻孢子，周围敌人迷失方向乱走' },
+  bind: { name: '缠绕菇', cost: 55, hp: 40, size: 21, range: 2.2, dps: 3, desc: '伸出菌索缠住附近的敌人，越缠越虚' },
+  glow: { name: '光菇', cost: 60, hp: 140, size: 25, armor: 0.3, taunt: 5, desc: '血厚皮硬，会发光，把附近的敌人都吸引过来' },
+  trap: { name: '陷阱菇', cost: 40, hp: 20, size: 18, trigger: 1.1, dmg: 30, aoe: 1.6, rearm: 12, desc: '藏起来不会被攻击，敌人靠近就炸开' },
   decoy: { name: '替身菇', cost: 0, hp: 60, size: 21, taunt: 7, desc: '' },
 };
 const ATTACK_T = ['shooter', 'fog', 'halluc', 'bind'];
@@ -69,18 +69,18 @@ const hasTower = P => Object.keys(P.towers).some(k => k !== 'receiver');
 const hasAttack = P => ATTACK_T.some(k => P.towers[k]);
 export const UPGRADES = [
   // 通用（不占特性槽）
-  { id: 'hp', name: '厚实菌盖', desc: '生命上限 +20，并回复 20', max: 8, apply: P => { P.maxHp += 20; P.hp += 20; } },
-  { id: 'grow', name: '疾速生长', desc: '菌丝生长速度 +25%', max: 5, apply: P => { P.grow *= 1.25; } },
-  { id: 'reach', name: '长程菌丝', desc: '菌丝长度 +1.5 格', max: 5, apply: P => { P.reach += 1.5; } },
-  { id: 'cost', name: '节约分裂', desc: '分裂消耗 -1.5 生命', max: 3, apply: P => { P.cost = Math.max(2, P.cost - 1.5); } },
-  { id: 'absorb', name: '高效分解', desc: '吸收速度 +30%', max: 5, apply: P => { P.absorb *= 1.3; } },
-  { id: 'regen', name: '自愈', desc: '本体每秒回复 0.4 生命', max: 4, apply: P => { P.regen += 0.4; } },
-  { id: 'sight', name: '菌丝感知', desc: '视野半径 +1', max: 3, apply: P => { P.sight += 1; } },
-  { id: 'stealth', name: '潜伏', desc: '地上的蘑菇更难被发现（隐蔽 +10%）', max: 5, apply: P => { P.stealth = Math.min(0.8, P.stealth + 0.1); } },
-  { id: 'grab', name: '须状菌丝', desc: '菌丝能伸出细须，把更远的食物和战利品扒拉过来（吸收范围 +1 格）', max: 3, apply: P => { P.grab += 1; },
+  { id: 'hp', name: '厚实菌盖', desc: '生命上限 +12，并回复 12', max: 6, apply: P => { P.maxHp += 12; P.hp += 12; } },
+  { id: 'grow', name: '疾速生长', desc: '菌丝生长速度 +20%', max: 4, apply: P => { P.grow *= 1.2; } },
+  { id: 'reach', name: '长程菌丝', desc: '菌丝长度 +1 格', max: 4, apply: P => { P.reach += 1; } },
+  { id: 'cost', name: '节约分裂', desc: '分裂消耗 -1 生命', max: 3, apply: P => { P.cost = Math.max(2.5, P.cost - 1); } },
+  { id: 'absorb', name: '高效分解', desc: '吸收速度 +20%', max: 4, apply: P => { P.absorb *= 1.2; } },
+  { id: 'regen', name: '自愈', desc: '本体每秒回复 0.2 生命', max: 3, apply: P => { P.regen += 0.2; } },
+  { id: 'sight', name: '菌丝感知', desc: '视野半径 +1', max: 2, apply: P => { P.sight += 1; } },
+  { id: 'stealth', name: '潜伏', desc: '地上的蘑菇更难被发现（隐蔽 +8%）', max: 4, apply: P => { P.stealth = Math.min(0.6, P.stealth + 0.08); } },
+  { id: 'grab', name: '须状菌丝', desc: '细须能够到更远的食物和战利品（范围 +1 格）。细须吸收比菌丝直接接触慢一半以上', max: 3, apply: P => { P.grab += 1; },
     bio: '菌丝尖端会朝着养分的方向弯曲生长，主动去“够”食物' },
-  { id: 'transport', name: '养分快运', desc: '营养在菌丝里的运输速度 +30%', max: 4, apply: P => { P.transport *= 1.3; } },
-  { id: 'nutri', name: '丰收', desc: '每份营养换到的养分 +20%（养分用来种菇）', max: 5, apply: P => { P.nutriMul += 0.2; } },
+  { id: 'transport', name: '养分快运', desc: '营养在菌丝里的运输速度 +30%', max: 3, apply: P => { P.transport *= 1.3; } },
+  { id: 'nutri', name: '丰收', desc: '每份营养换到的养分 +15%（养分用来种菇）', max: 4, apply: P => { P.nutriMul += 0.15; } },
   { id: 'precise', name: '精准生长', desc: '菌丝停在你松手的位置，不再一路长到底', max: 1, minLv: 3, apply: P => { P.precise = true; } },
   { id: 'split', name: '多重分裂', desc: '一次能放出的菌丝 +1 根（放之前可选根数）', max: 2, minLv: 5, req: P => P.precise, apply: P => { P.maxSplit += 1; } },
   // 进攻菇
@@ -92,16 +92,16 @@ export const UPGRADES = [
     bio: '裸盖菇等真菌含有致幻成分，动物吃了会神志不清' },
   { id: 't_bind', name: '缠绕菇', desc: '解锁地上菇：缠绕菇，缠住附近敌人并慢慢吸干', max: 3, minLv: 3, apply: P => { P.towers.bind = true; P.bindLv = (P.bindLv || 0) + 1; },
     bio: '节丛孢菌会用菌丝圈套住路过的线虫，再把它消化掉' },
-  { id: 'tw_dmg', name: '孢子强化', desc: '进攻菇伤害 +20%', max: 5, req: hasAttack, apply: P => { P.dmgMul += 0.2; } },
-  { id: 'tw_speed', name: '快速成熟', desc: '进攻菇攻击速度 +15%', max: 4, req: hasAttack, apply: P => { P.spdMul *= 1.15; } },
+  { id: 'tw_dmg', name: '孢子强化', desc: '进攻菇伤害 +15%', max: 5, req: hasAttack, apply: P => { P.dmgMul += 0.15; } },
+  { id: 'tw_speed', name: '快速成熟', desc: '进攻菇攻击速度 +10%', max: 4, req: hasAttack, apply: P => { P.spdMul *= 1.1; } },
   { id: 'tw_range', name: '高菌柄', desc: '进攻菇射程 +0.6 格', max: 3, req: hasAttack, apply: P => { P.rangeAdd += 0.6; } },
   // 防御
   { id: 't_glow', name: '光菇', desc: '解锁地上菇：光菇，血厚会发光，吸引敌人来打它', max: 1, minLv: 3, apply: P => { P.towers.glow = true; },
     bio: '蜜环菌、小菇等发光真菌会在夜里发出绿光' },
   { id: 't_trap', name: '陷阱菇', desc: '解锁地上菇：陷阱菇，藏着不被攻击，敌人靠近就炸开', max: 1, minLv: 3, apply: P => { P.towers.trap = true; },
     bio: '马勃成熟后一碰就炸开，喷出一大团孢子' },
-  { id: 'tw_hp', name: '坚韧菌盖', desc: '所有地上菇生命 +25%', max: 5, req: hasTower, apply: P => { P.towerHpMul += 0.25; } },
-  { id: 'tw_cost', name: '节俭出菇', desc: '种菇消耗的养分 -12%', max: 3, req: hasTower, apply: P => { P.costMul *= 0.88; } },
+  { id: 'tw_hp', name: '坚韧菌盖', desc: '所有地上菇生命 +20%', max: 5, req: hasTower, apply: P => { P.towerHpMul += 0.2; } },
+  { id: 'tw_cost', name: '节俭出菇', desc: '种菇消耗的养分 -10%', max: 2, req: hasTower, apply: P => { P.costMul *= 0.9; } },
   { id: 'k_decoy', name: '替身', desc: '本体技能：在菌丝上长出一个替身菇，吸引附近敌人 15 秒', max: 2, minLv: 3, apply: P => { P.act.decoy = (P.act.decoy || 0) + 1; } },
   { id: 'k_fake', name: '假死', desc: '本体技能：缩回地下几秒，无敌且不会被盯上', max: 2, minLv: 3, apply: P => { P.act.fake = (P.act.fake || 0) + 1; } },
   { id: 'sclerotium', name: '菌核', desc: '每关一次：本体受到致命伤害时缩成菌核休眠，保住 40% 生命', max: 1, minLv: 4, apply: P => { P.sclerotium = true; },
@@ -179,12 +179,79 @@ export const STRAINS = [
 ];
 
 // 吃特定食物有概率得到的特殊能力
+// 特殊能力：只有打倒精英和 Boss 才能获得，每次给一个还没有的
 const SKILLS = {
-  shell: { name: '甲壳', desc: '本体受到的伤害 -30%', apply: P => { P.armor = Math.min(0.6, P.armor + 0.3); } },
+  shell: { name: '甲壳', desc: '本体受到的伤害 -25%', apply: P => { P.armor = Math.min(0.6, P.armor + 0.25); } },
   dew: { name: '露珠护盾', desc: '本体抵挡一次攻击，30 秒后恢复', apply: P => { P.dew = true; P.shield = true; } },
   glow: { name: '荧光菌丝', desc: '视野 +1，吸收 +15%', apply: P => { P.sight += 1; P.absorb *= 1.15; } },
   venom: { name: '剧毒结晶', desc: '进攻菇附带剧毒 +1 级', apply: P => { P.el.poison++; } },
+  bark: { name: '树皮菌盖', desc: '所有地上菇受到的伤害 -25%', apply: P => { P.towerArmor = 0.25; } },
+  eye: { name: '复眼', desc: '进攻菇射程 +1 格', apply: P => { P.rangeAdd += 1; } },
+  vamp: { name: '吸血孢子', desc: '进攻菇造成伤害的 8% 回复本体', apply: P => { P.lifesteal = 0.08; } },
+  swift: { name: '急速菌丝', desc: '菌丝生长和营养运输 +50%', apply: P => { P.grow *= 1.5; P.transport *= 1.5; } },
 };
+
+// ---------- 本体进化：6 / 12 / 18 级各三选一 ----------
+export const EVO_LV = [6, 12, 18];
+export const EVOS = [
+  [
+    { id: 'iron', name: '铁盔菌', desc: '本体生命上限 +60%，受到的伤害 -20%', tint: [150, 175, 210], apply: P => { P.maxHp = Math.round(P.maxHp * 1.6); P.hp = P.maxHp; P.armor = Math.min(0.7, P.armor + 0.2); } },
+    { id: 'gun', name: '孢弹菌', desc: '本体会向 4 格内的敌人喷射孢子（享受元素效果）', tint: [255, 140, 40], apply: P => { P.coreGun = (P.coreGun || 0) + 1; } },
+    { id: 'root', name: '深根菌', desc: '土壤养分翻倍，本体每秒回复 1% 生命', tint: [110, 200, 80], apply: P => { P.soilMul *= 2; P.coreRegen = 0.01; } },
+  ],
+  [
+    { id: 'king', name: '菌王', desc: '所有地上菇生命 +30%、伤害 +20%，本体戴上王冠', apply: P => { P.towerHpMul += 0.3; P.dmgMul += 0.2; } },
+    { id: 'giant', name: '巨型子实体', desc: '本体变大，视野 +3，周围 3 格内的敌人减速 40%', apply: P => { P.sight += 3; P.coreSlow = true; } },
+    { id: 'storm', name: '孢子风暴', desc: '本体每 12 秒爆发一次，5 格内敌人受 40 点伤害并迷失 2 秒', apply: P => { P.coreStorm = 1; } },
+  ],
+  [
+    { id: 'undying', name: '不朽菌核', desc: '每关可以从致命伤害中复活 2 次', apply: P => { P.sclerotium = true; P.scleroMax = 2; } },
+    { id: 'heart', name: '森林之心', desc: '营养换养分 +50%，种菇和进化的消耗 -30%', apply: P => { P.nutriMul += 0.5; P.costMul *= 0.7; } },
+    { id: 'overlord', name: '真菌霸主', desc: '进攻菇攻速 +30%，本体获得（或强化）孢弹', apply: P => { P.spdMul *= 1.3; P.coreGun = (P.coreGun || 0) + 1; } },
+  ],
+];
+export function evoOptions() { return EVOS[G.P.evo.length] || []; }
+export function chooseEvo(e) {
+  const P = G.P;
+  e.apply(P);
+  P.evo.push(e.id);
+  G.pendingEvo = Math.max(0, (G.pendingEvo || 0) - 1);
+  hooks.toast('本体进化：' + e.name, 3);
+  G.S.lightDirty = true;
+}
+
+// ---------- 地上菇进化：每个 2 级、3 级 ----------
+export const SHROOM_EVO = {
+  receiver: ['照亮范围更大，生命 +50%', '每秒自己产生 0.4 养分'],
+  shooter: ['伤害 +40%，射程 +0.5，生命 +50%', '一次射两个目标'],
+  fog: ['毒更强、范围更大，生命 +50%', '毒雾还会让敌人减速'],
+  halluc: ['范围更大，生命 +50%', '迷失时间翻倍'],
+  bind: ['多缠住 1 个敌人，生命 +50%', '能缠住更大的敌人，再多缠 1 个'],
+  glow: ['更能吸引敌人，生命 +50%', '每秒给周围 3 格的地上菇回血'],
+  trap: ['伤害 +40%，重新埋伏更快', '伤害再提高，5 秒就能重新埋伏'],
+};
+export function evolveCost(s) { return Math.round(TT[s.type].cost * (s.lv === 1 ? 1.2 : 2.4) * G.P.costMul); }
+export function evolveShroom(s) {
+  const P = G.P;
+  if (!s || !s.alive || s.lv >= 3 || !SHROOM_EVO[s.type]) return false;
+  const c = evolveCost(s);
+  if (P.nutri < c) { hooks.toast('养分不够（需要 ' + c + '）'); return false; }
+  P.nutri -= c; s.spent = (s.spent || 0) + c;
+  s.lv++;
+  s.maxHp = TT[s.type].hp * P.towerHpMul * (1 + 0.5 * (s.lv - 1));
+  s.hp = s.maxHp;
+  burst(s.x, s.y - 0.5, '#fde047', 16);
+  hooks.sfx('level');
+  G.S.lightDirty = true;
+  return true;
+}
+export function removeShroom(s) {
+  if (!s || !s.alive || s.type === 'decoy') return;
+  G.P.nutri += Math.round((s.spent || 0) * 0.5);
+  s.silent = true;
+  killShroom(s);
+  G.selShroom = null;
+}
 
 // 本体技能
 export const ACTIVES = {
@@ -197,20 +264,21 @@ export const ACTIVES = {
 // ---------- 局与关卡 ----------
 function newP() {
   return {
-    maxHp: 50 + rank('b_hp') * 6, hp: 0, level: 1, exp: 0, kills: 0, nutri: 30,
+    maxHp: 50 + rank('b_hp') * 4, hp: 0, level: 1, exp: 0, kills: 0, nutri: 45,
     cost: 6 - rank('b_cost') * 0.25, grow: 1.5 * (1 + rank('b_grow') * 0.04), reach: 5 + rank('b_reach') * 0.25,
-    sight: 2.5 + rank('s_sight') * 0.1, absorb: 2.6 * (1 + rank('b_absorb') * 0.04), stealth: 0,
-    regen: rank('c_regen') * 0.1, armor: 0, transport: 3, nutriMul: 1, grab: 1,
+    sight: 2.5 + rank('s_sight') * 0.1, absorb: 2.6 * (1 + rank('b_absorb') * 0.03), stealth: 0,
+    regen: rank('c_regen') * 0.05, armor: 0, transport: 3, nutriMul: 1, grab: 1,
     precise: false, maxSplit: 1, taken: {}, skills: [],
     towers: { receiver: true }, act: {}, el: { ice: 0, fire: 0, poison: 0, thunder: 0, light: 0, dark: 0 },
     dmgMul: 1, spdMul: 1, rangeAdd: 0, towerHpMul: 1 + rank('s_tough') * 0.08, costMul: 1 - rank('p_spore') * 0.05, bindLv: 0,
     soilMul: 1 + rank('b_soil') * 0.1, bindMul: 1 + rank('h_bind') * 0.1, poisonMul: 1 + rank('h_poison') * 0.15,
     corpseMul: 1 + rank('h_corpse') * 0.1, mycoMul: 1 + rank('s_tree') * 0.15, fruitMul: 1 - rank('p_fruit') * 0.08,
-    healMul: 1 + rank('c_heal') * 0.1, actCdMul: 1 - rank('c_smoke') * 0.06, slotBonus: rank('c_slot'),
+    healMul: 1 + rank('c_heal') * 0.06, actCdMul: 1 - rank('c_smoke') * 0.06, slotBonus: rank('c_slot'),
     tagLuck: { attack: rank('h_luck'), eco: rank('s_luck'), element: rank('p_luck'), defense: rank('c_luck') },
     dew: false, shield: false, shieldT: 0, invulT: 0, graceBonus: 0,
     mat: false, matRate: 0.35 * (1 + rank('s_mat') * 0.1), matDot: 0,
     whiteRot: false, myco: 0, foxfire: false, sclerotium: false, cordyceps: false, fruit: 0, ring: 0, dikaryon: false,
+    evo: [], coreGun: 0, coreRegen: 0, coreSlow: false, coreStorm: 0, scleroMax: 1, hivesKilled: 0,
   };
 }
 
@@ -282,6 +350,7 @@ export function startStage(i) {
     }
   }
   for (const s of S.sites) reveal(s.x + 0.5, s.y + 0.5, 7);
+  placeHives();
   updateFog();
   fitMap();
   saveRun();
@@ -356,6 +425,7 @@ export function rootAt(i) {
   S.lightDirty = true;
 }
 
+export function hiveInfo() { const S = G && G.S; return S && S.hives ? { left: S.hives.filter(h => h.alive).length, total: S.hives.length } : null; }
 export function bossInfo() { const b = G && G.S && G.S.boss; return b && !b.dead ? { name: MT[b.type].name, frac: Math.max(0, b.hp / b.maxHp) } : null; }
 
 export function quitRun() { if (G) { G.forceEnd = true; G.paused = false; G.modal = false; } }
@@ -570,7 +640,8 @@ function computeLight() {
     }
   };
   for (const n of S.nodes) if (live(n)) mark(n.x, n.y, n.i === 0 ? P.sight + 1.5 : P.sight);
-  for (const s of S.shrooms) if (s.alive) mark(s.x, s.y, s.type === 'glow' ? 4 + P.el.light : P.sight + 0.5 + P.el.light);
+  for (const s of S.shrooms) if (s.alive) mark(s.x, s.y, (s.type === 'glow' ? 4 + P.el.light : P.sight + 0.5 + P.el.light) + (s.type === 'receiver' ? (s.lv - 1) * 1.5 : 0));
+  if (P.evo.includes('giant')) mark(S.core.x, S.core.y, P.sight + 1.5);
   for (const f of S.foods) if (S.lit[Math.floor(f.y) * W + Math.floor(f.x)]) f.seen = true;
   if (newTiles && S.phase === 'play') gainExp(newTiles * 0.05);
   if (P.myco) {
@@ -633,7 +704,10 @@ function absorbFood(dt) {
     }
     if (f.anchor < 0) continue;
     const rot = P.whiteRot && (f.spr === 'rotting_plant' || f.spr === 'animal_carcass' || f.type === 'corpse' || f.type === 'bigLog') ? 2 : 1;
-    const amt = Math.min(f.nut, P.absorb * (S.drought > 0 ? 0.5 : 1) * f.rate * rot * dt * (f.type === 'corpse' ? P.corpseMul : 1));
+    // 细须够到的食物吸收得慢：直接接触 100%，细须 50%，每远 1 格再 -10%，最低 25%
+    const an = S.nodes[f.anchor], gap = Math.hypot(an.x - f.x, an.y - f.y) - (f.r + 0.4);
+    f.eff = gap <= 0 ? 1 : Math.max(0.25, 0.5 - 0.1 * Math.floor(gap));
+    const amt = Math.min(f.nut, P.absorb * f.eff * (S.drought > 0 ? 0.5 : 1) * f.rate * rot * dt * (f.type === 'corpse' ? P.corpseMul : 1));
     f.nut -= amt;
     f.buf += amt;
     f.sparkT -= dt;
@@ -679,16 +753,23 @@ function deliver(pk, s) {
   pk.done = true;
   const bonus = P.dikaryon ? 1 + Math.min(0.3, S.shrooms.filter(x => x.alive).length * 0.03) : 1;
   gainExp(pk.amt * bonus);
-  P.nutri += pk.amt * 0.5 * P.nutriMul;
-  heal(pk.amt * 0.3 * P.healMul);
+  P.nutri += pk.amt * 0.42 * P.nutriMul;
+  heal(pk.amt * 0.12 * P.healMul);
   if (!s.core) s.hp = Math.min(s.maxHp, s.hp + pk.amt * 0.5);
   s.glowT = 0.4;
 }
 
 function grantSkill(id) {
-  if (id === 'random') { const ks = Object.keys(SKILLS); id = ks[Math.floor(R() * ks.length)]; }
-  const P = G.P, s = SKILLS[id];
+  const P = G.P;
+  P.skillIds = P.skillIds || [];
+  if (id === 'random') {
+    const ks = Object.keys(SKILLS).filter(k => !P.skillIds.includes(k));
+    if (!ks.length) { P.nutri += 60; hooks.toast('特殊能力已经全部拿到，改为获得 60 养分', 3); return; }
+    id = ks[Math.floor(R() * ks.length)];
+  }
+  const s = SKILLS[id];
   s.apply(P);
+  P.skillIds.push(id);
   P.skills.push(s.name);
   hooks.toast('获得特殊能力：' + s.name + '（' + s.desc + '）', 4);
 }
@@ -696,7 +777,10 @@ function grantSkill(id) {
 function gainExp(a) {
   const P = G.P;
   P.exp += a;
-  while (P.exp >= needExp(P.level)) { P.exp -= needExp(P.level); P.level++; G.pendingLv++; }
+  while (P.exp >= needExp(P.level)) {
+    P.exp -= needExp(P.level); P.level++; G.pendingLv++;
+    if (EVO_LV.includes(P.level) && P.evo.length + (G.pendingEvo || 0) < EVO_LV.indexOf(P.level) + 1) G.pendingEvo = (G.pendingEvo || 0) + 1;
+  }
 }
 
 function heal(a) { const P = G.P; P.hp = Math.min(P.maxHp, P.hp + a); }
@@ -709,7 +793,7 @@ export function setPlant(type) { G.plantType = type; }
 function addShroom(type, node, free) {
   const S = G.S, P = G.P, tt = TT[type];
   const hp = tt.hp * (type === 'decoy' ? (P.act.decoy || 1) : P.towerHpMul);
-  const s = { type, node: node.i, x: node.x, y: node.y, hp, maxHp: hp, cd: R() * 0.5, alive: true, armed: true, held: [], life: type === 'decoy' ? 15 : 0 };
+  const s = { type, node: node.i, x: node.x, y: node.y, hp, maxHp: hp, cd: R() * 0.5, alive: true, armed: true, held: [], life: type === 'decoy' ? 15 : 0, lv: 1, spent: free ? 0 : plantCost(type) };
   node.shroom = s;
   S.shrooms.push(s);
   S.routeDirty = true;
@@ -740,13 +824,14 @@ function killShroom(s) {
   S.routeDirty = true;
   for (const m of s.held) m.rootT = 0;
   burst(s.x, s.y, '#fca5a5', 12);
-  if (s.type !== 'decoy') hooks.toast(TT[s.type].name + '被吃掉了');
+  if (s.type !== 'decoy' && !s.silent) hooks.toast(TT[s.type].name + '被吃掉了');
+  if (G.selShroom === s) { G.selShroom = null; hooks.select(null); }
   S.lightDirty = true;
 }
 
 function damageStruct(s, dmg, m) {
   if (s.core) { damageCore(dmg, m); return; }
-  const armor = s.type === 'glow' ? TT.glow.armor : 0;
+  const armor = Math.min(0.7, (s.type === 'glow' ? TT.glow.armor : 0) + (G.P.towerArmor || 0));
   s.hp -= dmg * (1 - armor);
   s.hurtT = 0.25;
   if (s.hp <= 0 && s.alive) killShroom(s);
@@ -783,7 +868,7 @@ function pickTarget(m, range) {
   for (const s of structures()) {
     if (!targetable(s)) continue;
     const d = Math.hypot(s.x - m.x, s.y - m.y);
-    const tr = TT[s.type] && TT[s.type].taunt;
+    const tr = TT[s.type] && TT[s.type].taunt ? TT[s.type].taunt + ((s.lv || 1) - 1) : 0;
     if (tr && d < tr && d < td) { td = d; taunt = s; }
     if (d < bd) { bd = d; best = s; }
   }
@@ -802,6 +887,7 @@ function hitMonster(m, dmg, chain) {
   dmg *= P.dmgMul;
   damageMon(m, dmg);
   if (P.el.dark) heal(dmg * 0.1 * P.el.dark);
+  if (P.lifesteal) heal(dmg * P.lifesteal);
   if (P.el.ice) { m.slowT = 1.5 + 0.5 * P.el.ice; }
   if (P.el.fire) { m.burnT = 3; m.burnDps = 2 * P.el.fire; }
   if (P.el.poison) { m.poisonT = 3; m.poisonDps = Math.max(m.poisonDps || 0, 1.5 * P.el.poison * P.poisonMul); }
@@ -828,37 +914,45 @@ function updateShrooms(dt) {
     const tt = TT[s.type];
     if (s.stunT > 0) { s.stunT -= dt; if (R() < dt * 8) S.parts.push({ x: s.x + (R() - 0.5) * 0.6, y: s.y - 0.6, vx: 0, vy: -0.4, life: 0.4, max: 0.4, col: '#fde047', size: 1.5 }); continue; }
     s.cd -= dt * P.spdMul;
+    const lvMul = 1 + 0.4 * ((s.lv || 1) - 1), rAdd = 0.5 * ((s.lv || 1) - 1);
+    if (s.type === 'receiver' && s.lv >= 3) P.nutri += 0.4 * dt;
+    if (s.type === 'glow' && s.lv >= 3) for (const o of S.shrooms) if (o.alive && o !== s && Math.hypot(o.x - s.x, o.y - s.y) < 3) o.hp = Math.min(o.maxHp, o.hp + 3 * dt);
     if (s.type === 'shooter') {
       if (s.cd > 0) continue;
-      let best = null, bd = tt.range + P.rangeAdd;
-      for (const m of S.monsters) if (!m.dead && S.lit[Math.floor(m.y) * W + Math.floor(m.x)]) { const d = Math.hypot(m.x - s.x, m.y - s.y); if (d < bd) { bd = d; best = m; } }
-      if (best) { s.cd = tt.cd; S.shots.push({ x: s.x, y: s.y - 0.5, m: best, dmg: tt.dmg }); }
+      const range = tt.range + P.rangeAdd + rAdd;
+      const tg = S.monsters.filter(m => !m.dead && S.lit[Math.floor(m.y) * W + Math.floor(m.x)] && Math.hypot(m.x - s.x, m.y - s.y) < range)
+        .sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y)).slice(0, s.lv >= 3 ? 2 : 1);
+      // 没有敌人时打射程内的虫巢
+      if (!tg.length) { const h = S.hives.find(h => h.alive && Math.hypot(h.x - s.x, h.y - s.y) < range + 0.6); if (h) tg.push(h); }
+      if (tg.length) { s.cd = tt.cd; for (const m of tg) S.shots.push({ x: s.x, y: s.y - 0.5, m, dmg: tt.dmg * lvMul }); }
     } else if (s.type === 'fog') {
       if (s.cd > 0) continue;
       s.cd = tt.cd;
       let any = false;
-      inRange(s.x, s.y, tt.range + P.rangeAdd * 0.5, m => { any = true; m.poisonT = 2.5; m.poisonDps = Math.max(m.poisonDps || 0, tt.dps * P.dmgMul * P.poisonMul * (1 + 0.5 * P.el.poison)); });
+      const fr = tt.range + P.rangeAdd * 0.5 + rAdd, fd = tt.dps * lvMul * P.dmgMul * P.poisonMul * (1 + 0.5 * P.el.poison);
+      inRange(s.x, s.y, fr, m => { any = true; m.poisonT = 2.5; m.poisonDps = Math.max(m.poisonDps || 0, fd); if (s.lv >= 3) m.slowT = Math.max(m.slowT || 0, 2); });
+      for (const h of S.hives) if (h.alive && Math.hypot(h.x - s.x, h.y - s.y) < fr + 0.6) damageHive(h, fd * tt.cd);
       if (any) for (let i = 0; i < 14; i++) { const a = R() * 6.28, r = R() * (tt.range); S.parts.push({ x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r, vx: 0, vy: -0.2, life: 1, max: 1, col: '#86efac', size: 2 }); }
     } else if (s.type === 'halluc') {
       if (s.cd > 0) continue;
       let any = false;
-      inRange(s.x, s.y, tt.range + P.rangeAdd * 0.5, m => { if (!MT[m.type].boss) { any = true; m.confT = 3; m.target = null; } });
+      inRange(s.x, s.y, tt.range + P.rangeAdd * 0.5 + rAdd, m => { if (!MT[m.type].boss) { any = true; m.confT = s.lv >= 3 ? 6 : 3; m.target = null; } });
       if (any) { s.cd = tt.cd; for (let i = 0; i < 16; i++) { const a = R() * 6.28, r = R() * tt.range; S.parts.push({ x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r, vx: 0, vy: -0.3, life: 1, max: 1, col: '#c4b5fd', size: 2 }); } }
     } else if (s.type === 'bind') {
-      const power = 1 + P.bindLv, maxHold = 1 + P.bindLv;
+      const power = 1 + P.bindLv + (s.lv >= 3 ? 1 : 0), maxHold = 1 + P.bindLv + ((s.lv || 1) - 1);
       s.held = s.held.filter(m => !m.dead && Math.hypot(m.x - s.x, m.y - s.y) <= tt.range + 0.3);
       if (s.held.length < maxHold) inRange(s.x, s.y, tt.range, m => { if (s.held.length < maxHold && !s.held.includes(m) && !MT[m.type].boss) s.held.push(m); });
       for (const m of s.held) {
         m.rootT = MT[m.type].tier <= power ? 0.3 : 0; m.slowT = Math.max(m.slowT || 0, 0.3);
-        damageMon(m, tt.dps * P.bindMul * P.dmgMul * dt);
+        damageMon(m, tt.dps * lvMul * P.bindMul * P.dmgMul * dt);
       }
     } else if (s.type === 'trap') {
       if (!s.armed) { s.cd2 = (s.cd2 || 0) - dt; if (s.cd2 <= 0) s.armed = true; continue; }
       let hit = false;
       inRange(s.x, s.y, tt.trigger, () => { hit = true; });
       if (hit) {
-        s.armed = false; s.cd2 = tt.rearm;
-        inRange(s.x, s.y, tt.aoe, m => hitMonster(m, tt.dmg, false));
+        s.armed = false; s.cd2 = s.lv >= 3 ? 5 : s.lv === 2 ? 9 : tt.rearm;
+        inRange(s.x, s.y, tt.aoe, m => hitMonster(m, tt.dmg * lvMul * (s.lv >= 3 ? 1.4 : 1), false));
         burst(s.x, s.y, '#fde68a', 22);
         hooks.sfx('kill');
       }
@@ -867,9 +961,9 @@ function updateShrooms(dt) {
   S.shrooms = S.shrooms.filter(s => s.alive);
   // 孢子弹道
   for (const sh of S.shots) {
-    if (sh.m.dead) { sh.done = true; continue; }
+    if (sh.m.dead || (sh.m.hive && !sh.m.alive)) { sh.done = true; continue; }
     const dx = sh.m.x - sh.x, dy = sh.m.y - 0.3 - sh.y, d = Math.hypot(dx, dy), v = 9 * dt;
-    if (d <= v) { sh.done = true; hitMonster(sh.m, sh.dmg, true); }
+    if (d <= v) { sh.done = true; if (sh.m.hive) damageHive(sh.m, sh.dmg * P.dmgMul); else hitMonster(sh.m, sh.dmg, true); }
     else { sh.x += dx / d * v; sh.y += dy / d * v; }
   }
   S.shots = S.shots.filter(sh => !sh.done);
@@ -926,14 +1020,22 @@ const SPECIAL_TIP = {
   slash: '刃螳螂：会对着菌丝直线冲刺（先亮出红线），冲过的菌丝全部斩断',
 };
 
-function spawnMonster(type) {
+function spawnMonster(type, at) {
   const S = G.S, mt = MT[type], diff = S.cfg.diff;
   const key = mt.special || (mt.burn ? 'burner' : null);
   if (key) { G.seenSpecial = G.seenSpecial || {}; if (!G.seenSpecial[key]) { G.seenSpecial[key] = true; setTimeout(() => hooks.toast('新敌人 · ' + SPECIAL_TIP[key], 6), 2500); } }
   const core = S.core;
   const hp = mt.hp * diff;
-  const m = { type, x: 0, y: 0, hp, maxHp: hp, bite: mt.bite * (1 + (diff - 1) * 0.6), state: 'patrol', loop: null, li: 0, dir: R() < 0.5 ? 1 : -1,
+  const m = { type, x: 0, y: 0, hp, maxHp: hp, bite: mt.bite * (1 + (diff - 1) * 0.8), state: 'patrol', loop: null, li: 0, dir: R() < 0.5 ? 1 : -1,
     path: null, wait: 0, noticeT: R() * 0.5, anim: R() * 2, face: 1, stun: 0, target: null, biteT: 0, repath: 0 };
+  // 词缀：第 3 关起部分怪物带疾行 / 厚甲 / 再生
+  if (!mt.boss && S.cfg.n >= 3 && R() < 0.06 + 0.025 * S.cfg.n) { m.affix = ['fast', 'armor', 'regen'][Math.floor(R() * 3)]; m.hp *= 1.3; m.maxHp = m.hp; }
+  if (at) {
+    m.x = at.x + (R() - 0.5) * 1.2; m.y = at.y + 0.6 + R() * 0.6;
+    m.state = mt.boss ? 'hunt' : mt.seeker ? 'seek' : 'patrol'; m.repath = R();
+    S.monsters.push(m);
+    return m;
+  }
   if (mt.seeker || mt.boss) {
     for (let t = 0; t < 300; t++) {
       const e = Math.floor(R() * 4), r = 3 + Math.floor(R() * (W - 6)), d = 3 + Math.floor(R() * 3);
@@ -1007,6 +1109,7 @@ function goChase(m, s) {
 }
 
 function damageMon(m, d) {
+  if (m.affix === 'armor') d *= 0.6;
   m.hp -= d;
   if (m.hp <= 0 && !m.dead) killMonster(m);
 }
@@ -1017,10 +1120,10 @@ function killMonster(m) {
   G.P.kills++;
   burst(m.x, m.y, '#e0c0ff', 14);
   hooks.sfx('kill');
-  if (mt.elite) hooks.toast(mt.name + '倒下了！它的尸体吃掉后必定获得一项特殊能力', 4);
-  if (mt.boss) { hooks.toast(mt.name + '倒下了！吃掉它的尸体必定获得一项特殊能力', 5); G.bossDown = true; S.boss = null; }
+  if (mt.elite || mt.boss) grantSkill('random');
+  if (mt.boss) { G.bossDown = true; S.boss = null; }
   if (m.march) return;
-  S.foods.push({ type: 'corpse', skill: mt.elite || mt.boss ? ['random', 1] : null, spr: m.type + '_dead', name: mt.name + '尸体', x: m.x, y: m.y, nut: mt.nut, max: mt.nut, rate: 1.2, r: 0.6, anchor: -1, seen: true, sparkT: 0, buf: 0 });
+  S.foods.push({ type: 'corpse', spr: m.type + '_dead', name: mt.name + '尸体', x: m.x, y: m.y, nut: mt.nut, max: mt.nut, rate: 1.2, r: 0.6, anchor: -1, seen: true, sparkT: 0, buf: 0 });
   if (G.P.cordyceps && !mt.boss) {
     const tx = Math.floor(m.x), ty = Math.floor(m.y);
     if (inMap(tx, ty) && !blocked(S.map[ty * W + tx])) {
@@ -1044,7 +1147,9 @@ function updateMonster(m, dt) {
   if (m.burnT > 0) { m.burnT -= dt; damageMon(m, m.burnDps * dt); if (m.dead) return; }
   if (m.poisonT > 0) { m.poisonT -= dt; damageMon(m, (m.poisonDps || 2) * dt); if (m.dead) return; }
   if (m.stun > 0) { m.stun -= dt; return; }
-  let spMul = 1;
+  let spMul = m.affix === 'fast' ? 1.5 : 1;
+  if (m.affix === 'regen') m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.04 * dt);
+  if (P.coreSlow && Math.hypot(m.x - S.core.x, m.y - S.core.y) < 3) spMul *= 0.6;
   if (m.slowT > 0) { m.slowT -= dt; spMul *= 0.55 - 0.1 * P.el.ice; }
   if (m.rootT > 0) { m.rootT -= dt; spMul = 0; }
   if (P.mat && onMat(m.x, m.y)) {
@@ -1169,7 +1274,7 @@ function updateMonster(m, dt) {
         if (s) {
           const d = Math.hypot(s.x - m.x, s.y - m.y);
           const tr = TT[s.type] && TT[s.type].taunt;
-          const p = tr && d < tr ? 1 : mt.notice * (1 - P.stealth) * (s.core ? 1.2 : 1) * (S.rain > 0 ? 0.7 : 1) * (1 - d / mt.sense * 0.5);
+          const p = tr && d < tr ? 1 : 1.3 * mt.notice * (1 - P.stealth) * (s.core ? 1.2 : 1) * (S.rain > 0 ? 0.7 : 1) * (1 - d / mt.sense * 0.5);
           if (R() < p) { goChase(m, s); break; }
         }
       }
@@ -1231,6 +1336,77 @@ function updateMat(dt) {
   const d = matImg.data;
   for (let k = 0; k < W * H; k++) { d[k * 4] = 222; d[k * 4 + 1] = 240; d[k * 4 + 2] = 214; d[k * 4 + 3] = M[k] >= 1 ? 95 : M[k] * 55; }
   matCtx.putImageData(matImg, 0, 0);
+}
+
+// ---------- 虫巢 ----------
+function placeHives() {
+  const S = G.S, n = S.cfg.hives;
+  S.hives = [];
+  for (let t = 0; t < 3000 && S.hives.length < n; t++) {
+    const x = 5 + Math.floor(R() * (W - 10)), y = 5 + Math.floor(R() * (H - 10));
+    const k = y * W + x;
+    if (blocked(S.map[k]) || S.map[k] === T.PATH) continue;
+    const minSite = t < 2000 ? 13 : 9;
+    if (S.sites.some(st => Math.hypot(st.x - x, st.y - y) < minSite)) continue;
+    if (S.hives.some(h => Math.hypot(h.x - x - 0.5, h.y - y - 0.5) < 10)) continue;
+    S.hives.push({ hive: true, x: x + 0.5, y: y + 0.5, hp: S.cfg.hiveHp, maxHp: S.cfg.hiveHp, alive: true, spawnT: S.cfg.hiveEvery * (0.6 + R() * 0.6), guardT: 0, buf: 0, bufT: 0, touched: false });
+    reveal(x + 0.5, y + 0.5, 2.5);
+  }
+}
+
+function damageHive(h, d) {
+  if (!h.alive) return;
+  h.hp -= d; h.hurtT = 0.2;
+  if (h.hp <= 0) killHive(h);
+}
+
+function killHive(h) {
+  const S = G.S, P = G.P;
+  h.alive = false;
+  P.hivesKilled = (P.hivesKilled || 0) + 1;
+  P.nutri += 40 * P.nutriMul;
+  S.foods.push({ type: 'corpse', spr: 'bigLog', name: '虫巢残骸', x: h.x, y: h.y, nut: 200, max: 200, rate: 1.5, r: 0.9, anchor: -1, seen: true, sparkT: 0, buf: 0 });
+  burst(h.x, h.y, '#fca5a5', 30); burst(h.x, h.y, '#fde68a', 20);
+  hooks.sfx('win'); hooks.buzz(150);
+  const left = S.hives.filter(x => x.alive).length;
+  hooks.toast(left ? `摧毁了一个虫巢！还剩 ${left} 个` : '所有虫巢都被摧毁了！这片森林是你的了', 4);
+}
+
+function updateHives(dt) {
+  const S = G.S, P = G.P, i = S.cfg.n - 1;
+  for (const h of S.hives) {
+    if (!h.alive) continue;
+    if (h.hurtT > 0) h.hurtT -= dt;
+    // 菌丝贴上去就开始分解虫巢，分解下来的营养沿菌丝送回
+    let touch = 0, near = null;
+    for (let ty = Math.floor(h.y - 1.4); ty <= h.y + 1.4; ty++) for (let tx = Math.floor(h.x - 1.4); tx <= h.x + 1.4; tx++) {
+      if (!inMap(tx, ty)) continue;
+      for (const k of S.grid[ty * W + tx]) { const n = S.nodes[k]; if (live(n) && Math.hypot(n.x - h.x, n.y - h.y) < 1.4) { touch++; near = n; } }
+    }
+    if (touch) {
+      const d = 4 * Math.min(4, touch) * (P.whiteRot ? 1.5 : 1) * dt;
+      damageHive(h, d);
+      h.buf += d * 0.5; h.bufT -= dt;
+      if (h.bufT <= 0 && near) { h.bufT = 0.5; S.packets.push({ n: near.i, prog: 0, amt: h.buf }); h.buf = 0; }
+      if (R() < dt * 6) S.parts.push({ x: h.x + (R() - 0.5) * 1.6, y: h.y + (R() - 0.5) * 1, vx: 0, vy: -0.4, life: 0.6, max: 0.6, col: '#d9f99d', size: 1.5 });
+      if (!h.touched) { h.touched = true; hooks.toast('菌丝开始分解虫巢！虫巢会派出护卫反击', 3); }
+      if (!S.hidden) { h.guardT -= dt; if (h.guardT <= 0) { h.guardT = 12; for (let k = 0; k < 2 + Math.floor(i / 3); k++) spawnMonster(k % 3 === 2 && i >= 3 ? 'fslug' : 'fbeetle', h); } }
+    }
+    if (!h.alive) continue;
+    // 潜伏期过后，定期孵化
+    if (!S.hidden) {
+      h.spawnT -= dt;
+      if (h.spawnT <= 0) {
+        h.spawnT = S.cfg.hiveEvery;
+        h.pulse = 1;
+        const fb = 1 + Math.floor(i / 2), fs = i >= 3 ? 1 + Math.floor(i / 5) : 0;
+        for (let k = 0; k < fb; k++) spawnMonster('fbeetle', h);
+        for (let k = 0; k < fs; k++) spawnMonster('fslug', h);
+        if (i >= 10) spawnMonster(['burner', 'thunder', 'acid', 'slasher'][Math.floor(R() * Math.min(4, i - 9))], h);
+      }
+    }
+    if (h.pulse > 0) h.pulse -= dt;
+  }
 }
 
 // ---------- 阶段与事件 ----------
@@ -1326,7 +1502,7 @@ function runEvent(e) {
   } else if (e.type === 'march') startMarch(e.n);
   else if (e.type === 'drought') { S.drought = e.dur; hooks.toast('干旱！' + e.dur + ' 秒内吸收减半、菌丝长得慢', 4); }
   else if (e.type === 'mole') { S.moleLeft = e.n; S.moleT = 0; }
-  else if (e.type === 'elite') { spawnMonster(e.kind); hooks.toast(MT[e.kind].name + '来了！打倒它必掉一项特殊能力', 4); hooks.sfx('wave'); }
+  else if (e.type === 'elite') { spawnMonster(e.kind); hooks.toast(MT[e.kind].name + '来了！打倒它就能获得一项特殊能力', 4); hooks.sfx('wave'); }
   else if (e.type === 'supply') dropSupply();
   else if (e.type === 'boss') {
     if (!S.bossOut) {
@@ -1373,7 +1549,7 @@ function dropSupply() {
     const a = R() * Math.PI * 2, d = 9 + R() * 10;
     const x = Math.floor(c.x + Math.cos(a) * d), y = Math.floor(c.y + Math.sin(a) * d);
     if (!inMap(x, y) || blocked(S.map[y * W + x])) continue;
-    S.foods.push({ type: 'bigLog', spr: 'bigLog', name: '倒下的大树', x: x + 0.5, y: y + 0.5, nut: 160, max: 160, rate: 1.2, r: 0.9, anchor: -1, seen: true, sparkT: 0, buf: 0, skill: ['random', 0.3] });
+    S.foods.push({ type: 'bigLog', spr: 'bigLog', name: '倒下的大树', x: x + 0.5, y: y + 0.5, nut: 160, max: 160, rate: 1.2, r: 0.9, anchor: -1, seen: true, sparkT: 0, buf: 0 });
     reveal(x + 0.5, y + 0.5, 2);
     S.lightDirty = true;
     S.ping = { x: x + 0.5, y: y + 0.5, t: 8 };
@@ -1498,6 +1674,27 @@ export function update(dt) {
   absorbFood(dt);
   updatePackets(dt);
   updateShrooms(dt);
+  updateHives(dt);
+  // 本体进化能力
+  if (P.coreRegen) heal(P.maxHp * P.coreRegen * dt);
+  if (P.coreGun && !S.hidden) {
+    S.gunT = (S.gunT || 0) - dt * P.spdMul;
+    if (S.gunT <= 0) {
+      const c = S.core;
+      const m = S.monsters.filter(m => !m.dead && Math.hypot(m.x - c.x, m.y - c.y) < 4).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+      if (m) { S.gunT = 1; S.shots.push({ x: c.x, y: c.y - 0.8, m, dmg: 8 * P.coreGun }); }
+    }
+  }
+  if (P.coreStorm && !S.hidden) {
+    S.stormT = (S.stormT ?? 12) - dt;
+    const c = S.core;
+    if (S.stormT <= 0 && S.monsters.some(m => !m.dead && Math.hypot(m.x - c.x, m.y - c.y) < 5)) {
+      S.stormT = 12;
+      inRange(c.x, c.y, 5, m => { hitMonster(m, 40, false); if (!MT[m.type].boss) { m.confT = 2; m.target = null; } });
+      for (let k = 0; k < 40; k++) { const a = R() * 6.28, sp = 1 + R() * 4; S.parts.push({ x: c.x, y: c.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, max: 1, col: '#c084fc', size: 2 }); }
+      hooks.sfx('smoke');
+    }
+  }
 
   // 平时的怪物刷新
   const sp = S.cfg.spawn;
@@ -1512,22 +1709,25 @@ export function update(dt) {
   S.monsters = S.monsters.filter(m => !m.dead);
 
   if (G.forceEnd) P.hp = 0;
-  if (P.hp <= 0 && P.sclerotium && !S.scleroUsed && !G.forceEnd) {
-    S.scleroUsed = true;
+  if (P.hp <= 0 && P.sclerotium && (S.scleroUsed || 0) < (P.scleroMax || 1) && !G.forceEnd) {
+    S.scleroUsed = (S.scleroUsed || 0) + 1;
     P.hp = P.maxHp * 0.4; P.invulT = 3;
     for (const m of S.monsters) if (m.target === S.core) { m.stun = 3; loseTarget(m); }
     burst(S.core.x, S.core.y, '#fde68a', 24);
     hooks.toast('菌核休眠！你缩成一团熬过了这一击', 3.5);
   }
   if (P.hp <= 0) { P.hp = 0; G.over = true; G.win = false; clearRun(); hooks.end(); return; }
-  // 过关：撑过本关时间
-  if (S.time >= S.cfg.dur) {
+  // 过关：撑过本关时间，或者摧毁所有虫巢
+  const allHives = S.hives.length > 0 && S.hives.every(h => !h.alive);
+  if (allHives && !S.hiveBonus) { S.hiveBonus = true; P.nutri += 80; }
+  if (S.time >= S.cfg.dur || allHives) {
     if (S.cfg.final) { G.over = true; G.win = true; clearRun(); hooks.end(); return; }
     G.modal = true;
     hooks.stageClear();
     return;
   }
-  if (G.pendingLv > 0 && !G.modal) { G.modal = true; hooks.levelUp(); }
+  if ((G.pendingEvo || 0) > 0 && !G.modal) { G.modal = true; hooks.evolve(); }
+  else if (G.pendingLv > 0 && !G.modal) { G.modal = true; hooks.levelUp(); }
 }
 
 // ---------- 特效 ----------
@@ -1605,6 +1805,20 @@ export function render(now) {
   }
   if (P.mat && S.matCount) { ctx.globalAlpha = 0.85 + 0.15 * Math.sin(t * 1.5); ctx.drawImage(matCanvas, 0, 0, W * 16, H * 16); ctx.globalAlpha = 1; }
 
+  // 虫巢（探索过就能看到）
+  for (const h of S.hives) {
+    if (!h.alive || !vis(h.x, h.y) || !S.explored[Math.floor(h.y) * W + Math.floor(h.x)]) continue;
+    const w = 32, hh = 32;
+    const g2 = ctx.createRadialGradient(h.x * 16, h.y * 16, 2, h.x * 16, h.y * 16, 30);
+    g2.addColorStop(0, 'rgba(220,38,38,' + (0.2 + 0.15 * Math.sin(t * 3) + (h.pulse > 0 ? 0.3 : 0)) + ')'); g2.addColorStop(1, 'rgba(220,38,38,0)');
+    ctx.fillStyle = g2; ctx.fillRect(h.x * 16 - 30, h.y * 16 - 30, 60, 60);
+    shadow(h.x * 16, h.y * 16 + 4, 13);
+    const shk = h.hurtT > 0 ? (R() - 0.5) * 2 : 0;
+    ctx.drawImage(IMG.hive, h.x * 16 - w / 2 + shk, h.y * 16 - hh + 6, w, hh);
+    ctx.fillStyle = '#300'; ctx.fillRect(h.x * 16 - 12, h.y * 16 - hh + 2, 24, 3);
+    ctx.fillStyle = '#ef4444'; ctx.fillRect(h.x * 16 - 12, h.y * 16 - hh + 2, 24 * Math.max(0, h.hp / h.maxHp), 3);
+  }
+
   // 食物
   for (const f of S.foods) {
     if (!f.seen || !vis(f.x, f.y)) continue;
@@ -1617,9 +1831,9 @@ export function render(now) {
     if (f.anchor >= 0) {
       ctx.fillStyle = 'rgba(150,255,140,' + (0.15 + 0.1 * Math.sin(t * 5 + f.x)) + ')'; ctx.fillRect(f.x * 16 - w / 2, f.y * 16 - h * 0.6, w, h);
       const n = S.nodes[f.anchor];
-      if (n && Math.hypot(n.x - f.x, n.y - f.y) > 0.5) {
+      if (n && (f.eff ?? 1) < 1) {
         ctx.globalAlpha = 1;
-        ctx.strokeStyle = 'rgba(190,242,100,' + (0.45 + 0.2 * Math.sin(t * 6 + f.x)) + ')'; ctx.lineWidth = 0.9;
+        ctx.strokeStyle = 'rgba(190,242,100,' + (0.15 + 0.45 * f.eff + 0.1 * Math.sin(t * 6 + f.x)) + ')'; ctx.lineWidth = 0.5 + f.eff;
         const mx = (n.x + f.x) * 8 + Math.sin(t * 2 + f.y) * 4, my = (n.y + f.y) * 8 + Math.cos(t * 2 + f.x) * 4;
         ctx.beginPath(); ctx.moveTo(n.x * 16, n.y * 16); ctx.quadraticCurveTo(mx, my, f.x * 16, f.y * 16); ctx.stroke();
       }
@@ -1673,7 +1887,12 @@ export function render(now) {
     for (const sh of S.shrooms) {
       if (!sh.alive || !vis(sh.x, sh.y)) continue;
       const tt = TT[sh.type], img = IMG['sh_' + sh.type] || IMG.mushroom_player;
-      const w = tt.size, h = w * img.height / img.width;
+      const w = tt.size * (1 + 0.12 * ((sh.lv || 1) - 1)), h = w * img.height / img.width;
+      if (G.selShroom === sh) {
+        const r = (tt.range ? tt.range + P.rangeAdd + 0.5 * (sh.lv - 1) : tt.taunt ? tt.taunt + sh.lv - 1 : tt.trigger || 1.2);
+        ctx.strokeStyle = 'rgba(251,191,36,0.6)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(sh.x * 16, sh.y * 16, r * 16, 0, 6.28); ctx.stroke();
+        ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(sh.x * 16, sh.y * 16 + 1, w * 0.45, w * 0.18, 0, 0, 6.28); ctx.stroke();
+      }
       if (sh.type === 'glow') { const g = ctx.createRadialGradient(sh.x * 16, sh.y * 16 - 4, 2, sh.x * 16, sh.y * 16 - 4, 30); g.addColorStop(0, 'rgba(150,245,255,0.35)'); g.addColorStop(1, 'rgba(150,245,255,0)'); ctx.fillStyle = g; ctx.fillRect(sh.x * 16 - 30, sh.y * 16 - 34, 60, 60); }
       if (sh.type === 'bind') for (const m of sh.held) { ctx.strokeStyle = 'rgba(180,120,60,0.8)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(sh.x * 16, sh.y * 16); ctx.quadraticCurveTo((sh.x + m.x) * 8, (sh.y + m.y) * 8 + 6, m.x * 16, m.y * 16); ctx.stroke(); }
       shadow(sh.x * 16, sh.y * 16 + 1, w * 0.38);
@@ -1683,6 +1902,7 @@ export function render(now) {
       ctx.globalAlpha = 1;
       if (sh.hurtT > 0) { ctx.fillStyle = 'rgba(255,60,40,0.35)'; ctx.beginPath(); ctx.arc(sh.x * 16, sh.y * 16 - h / 2 + 3, w / 2, 0, 6.28); ctx.fill(); }
       if (sh.glowT > 0) { ctx.fillStyle = 'rgba(190,242,100,' + sh.glowT + ')'; ctx.beginPath(); ctx.arc(sh.x * 16, sh.y * 16 - h / 2 + 3, w / 2 + 2, 0, 6.28); ctx.fill(); }
+      if (sh.lv > 1) { ctx.fillStyle = '#fbbf24'; for (let k = 0; k < sh.lv - 1; k++) ctx.fillRect(sh.x * 16 - 3 + k * 4 - (sh.lv - 2) * 2, sh.y * 16 + 3, 2.5, 2.5); }
       if (sh.hp < sh.maxHp) { ctx.fillStyle = '#300'; ctx.fillRect(sh.x * 16 - 6, sh.y * 16 - h, 12, 2); ctx.fillStyle = '#4ade80'; ctx.fillRect(sh.x * 16 - 6, sh.y * 16 - h, 12 * Math.max(0, sh.hp / sh.maxHp), 2); }
     }
 
@@ -1693,14 +1913,19 @@ export function render(now) {
       glow.addColorStop(0, 'rgba(190,140,255,' + (0.45 + 0.15 * Math.sin(t * 3)) + ')');
       glow.addColorStop(1, 'rgba(190,140,255,0)');
       ctx.fillStyle = glow; ctx.fillRect(c.x * 16 - 26, c.y * 16 - 26, 52, 52);
-      const sc = 1 + Math.min(P.level, 15) * 0.05, A = ANIM.mushroom_anim, fi = Math.floor(t * 6) % A.frames;
+      const sc = (1 + Math.min(P.level, 15) * 0.05) * (P.evo.includes('giant') ? 1.35 : 1), A = ANIM.mushroom_anim, fi = Math.floor(t * 6) % A.frames;
       const w = 24 * sc, h = w * A.h / A.w;
+      const e1 = EVOS[0].find(e => e.id === P.evo[0]);
+      const coreImg = e1 ? (IMG['core_' + e1.id] || (IMG['core_' + e1.id] = tintCap(A.img, e1.tint))) : A.img;
+      const aura = P.evo.includes('storm') ? '192,132,252' : P.evo.includes('undying') ? '253,230,138' : P.evo.includes('heart') ? '134,239,172' : P.evo.includes('overlord') ? '248,113,113' : null;
+      if (aura) { const g3 = ctx.createRadialGradient(c.x * 16, c.y * 16 - h / 2, 4, c.x * 16, c.y * 16 - h / 2, w); g3.addColorStop(0, 'rgba(' + aura + ',' + (0.35 + 0.15 * Math.sin(t * 4)) + ')'); g3.addColorStop(1, 'rgba(' + aura + ',0)'); ctx.fillStyle = g3; ctx.fillRect(c.x * 16 - w, c.y * 16 - h / 2 - w, w * 2, w * 2); }
       const sink = S.fakeT > 0 ? h * 0.6 : 0; // 假死：缩回地下
       shadow(c.x * 16, c.y * 16 + 2, w * 0.4);
       ctx.save();
       ctx.beginPath(); ctx.rect(c.x * 16 - w, c.y * 16 - h * 2, w * 2, h * 2 + 5); ctx.clip();
       ctx.globalAlpha = hidden ? 0.55 : 1;
-      ctx.drawImage(A.img, fi * A.w, 0, A.w, A.h, c.x * 16 - w / 2, c.y * 16 - h + 5 + sink, w, h);
+      ctx.drawImage(coreImg, fi * A.w, 0, A.w, A.h, c.x * 16 - w / 2, c.y * 16 - h + 5 + sink, w, h);
+      if (P.evo.includes('king') && IMG.crown) { const cw = w * 0.5; ctx.drawImage(IMG.crown, c.x * 16 - cw / 2, c.y * 16 - h - cw * 0.35 + sink, cw, cw); }
       ctx.restore();
       ctx.globalAlpha = 1;
       if (G.hurtT > 0) { ctx.fillStyle = 'rgba(255,60,40,0.3)'; ctx.beginPath(); ctx.arc(c.x * 16, c.y * 16 - h / 2 + 5, w / 2, 0, 6.28); ctx.fill(); }
@@ -1718,6 +1943,7 @@ export function render(now) {
     if (mt.anim) { const A = ANIM[mt.anim]; img = A.img; sw = A.w; sh = A.h; sx = (moving ? Math.floor(m.anim * 10) % A.frames : 0) * A.w; }
     else { img = IMG[mt.img]; sw = img.width; sh = img.height; }
     const dw = mt.size, dh = dw * sh / sw;
+    if (m.affix) { ctx.strokeStyle = { fast: '#facc15', armor: '#94a3b8', regen: '#4ade80' }[m.affix]; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(m.x * 16, m.y * 16 + 2, dw * 0.45, dw * 0.17, 0, 0, 6.28); ctx.stroke(); }
     if (mt.boss) {
       const g2 = ctx.createRadialGradient(m.x * 16, m.y * 16, 2, m.x * 16, m.y * 16, dw * 0.9);
       g2.addColorStop(0, 'rgba(239,68,68,' + (0.28 + 0.1 * Math.sin(t * 4)) + ')'); g2.addColorStop(1, 'rgba(239,68,68,0)');
@@ -1913,8 +2139,13 @@ function attachInput() {
     const tap = mode === 'pan' && downAt && downAt.moved < 10 && e.type === 'pointerup';
     if (tap && S.phase === 'play' && G.plantType && !G.paused && !G.modal) {
       const w = toWorld(e.clientX, e.clientY); tryPlant(w.x, w.y);
+    } else if (mode === 'aim' && S.aim && e.type === 'pointerup' && downAt && downAt.moved < 10) {
+      const w = toWorld(e.clientX, e.clientY); selectAt(w.x, w.y);
     } else if (mode === 'aim' && S.aim && e.type === 'pointerup') {
+      G.selShroom = null; hooks.select(null);
       startBranches(S.aim.from, S.aim.tx, S.aim.ty);
+    } else if (tap && S.phase === 'play' && !G.paused && !G.modal) {
+      const w = toWorld(e.clientX, e.clientY); selectAt(w.x, w.y);
     } else if (tap && S.phase === 'site') {
       const w = toWorld(e.clientX, e.clientY);
       let best = -1, bd = Math.max(2.5, 30 / (G.zoom * 16));
@@ -1931,6 +2162,14 @@ function attachInput() {
     e.preventDefault();
     zoomAt(G.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX, e.clientY);
   }, { passive: false });
+}
+
+function selectAt(x, y) {
+  const S = G.S, r = Math.max(0.9, 24 / (G.zoom * 16));
+  let best = null, bd = r;
+  for (const s of S.shrooms) if (s.alive && s.type !== 'decoy') { const d = Math.hypot(s.x - x, s.y - 0.4 - y); if (d < bd) { bd = d; best = s; } }
+  G.selShroom = best;
+  hooks.select(best);
 }
 
 function zoomAt(z, sx, sy) {

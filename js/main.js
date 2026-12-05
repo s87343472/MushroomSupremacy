@@ -208,7 +208,8 @@ function startRun(strainId) {
 
 function enterSitePhase() {
   const cfg = game.G.S.cfg;
-  show('hud', false); show('controls', false); show('plantPanel', false);
+  show('hud', false); show('controls', false); show('plantPanel', false); show('shroomPanel', false);
+  if (game.G) game.G.selShroom = null; selShroom = null;
   show('siteBar');
   $('siteTitle').textContent = cfg.name + ' / ' + STAGE_COUNT;
   const grace = game.G.S.grace;
@@ -257,6 +258,7 @@ $('rootBtn').onclick = () => {
 $('focusBtn').onclick = () => game.focusCore();
 $('splitBtn').onclick = () => { const P = game.G.P; game.G.split = game.G.split % P.maxSplit + 1; };
 $('plantBtn').onclick = () => {
+  show('shroomPanel', false); game.G.selShroom = null;
   const open = $('plantPanel').classList.contains('hide');
   show('plantPanel', open);
   if (open) renderPlant(); else game.setPlant(null);
@@ -338,13 +340,63 @@ game.hooks.levelUp = () => {
   show('levelup');
 };
 
+// 本体进化
+game.hooks.evolve = () => {
+  const G = game.G;
+  const opts = game.evoOptions();
+  if (!opts.length) { G.pendingEvo = 0; G.modal = false; return; }
+  $('lvTitle').textContent = `本体进化 · 第 ${G.P.evo.length + 1} 阶段`;
+  sfx('win');
+  const box = $('cards');
+  box.innerHTML = '';
+  for (const e of opts) {
+    const b = document.createElement('button');
+    b.className = 'card';
+    b.innerHTML = `<b>${e.name}<em class="chip" style="background:#fbbf24">进化</em></b><span>${e.desc}</span>`;
+    b.onclick = () => { game.chooseEvo(e); clearScreens(); G.modal = false; };
+    box.appendChild(b);
+  }
+  show('levelup');
+};
+
+// 点地上菇：查看、进化、铲除
+let selShroom = null;
+game.hooks.select = s => {
+  selShroom = s;
+  if (!s) { show('shroomPanel', false); return; }
+  show('plantPanel', false); game.setPlant(null);
+  renderShroomPanel();
+  show('shroomPanel');
+};
+function renderShroomPanel() {
+  const s = selShroom;
+  if (!s || !s.alive) { show('shroomPanel', false); return; }
+  const tt = game.TT[s.type], evo = game.SHROOM_EVO[s.type];
+  const im = IMG['sh_' + s.type];
+  if (!iconCache[s.type]) iconCache[s.type] = im.toDataURL ? im.toDataURL() : im.src;
+  $('spIcon').src = iconCache[s.type];
+  $('spName').textContent = `${tt.name} Lv${s.lv}`;
+  $('spHp').textContent = `生命 ${Math.ceil(s.hp)} / ${Math.round(s.maxHp)} · ${tt.desc}`;
+  if (evo && s.lv < 3) {
+    $('spNext').textContent = `进化到 ${s.lv + 1} 级：${evo[s.lv - 1]}`;
+    $('spEvo').textContent = `进化（${game.evolveCost(s)} 养分）`;
+    $('spEvo').disabled = game.G.P.nutri < game.evolveCost(s);
+    show('spEvo');
+  } else { $('spNext').textContent = '已经满级'; show('spEvo', false); }
+  $('spSell').textContent = `铲除 +${Math.round((s.spent || 0) * 0.5)}`;
+}
+$('spClose').onclick = () => { game.G.selShroom = null; game.hooks.select(null); };
+$('spEvo').onclick = () => { if (game.evolveShroom(selShroom)) renderShroomPanel(); };
+$('spSell').onclick = () => { game.removeShroom(selShroom); game.hooks.select(null); };
+
 game.hooks.stageClear = () => {
   const G = game.G, cfg = G.S.cfg, next = stageConfig(G.stage + 1);
-  $('scTitle').textContent = `撑过了${cfg.name}`;
+  const hv = game.hiveInfo(), allHives = hv && hv.total && !hv.left;
+  $('scTitle').textContent = allHives ? `摧毁了${cfg.name}的全部虫巢` : `撑过了${cfg.name}`;
   $('scText').innerHTML = `等级 ${G.P.level} · 吞噬生物 ${G.P.kills} · 地上菇 ${G.S.shrooms.filter(s => s.alive).length} 个` + (G.bossDown ? '<br>还打倒了 Boss！' : '') +
     `<br><br>孢子将飘向「${next.name}」。你保留所有能力和养分，回复一半生命；地上菇需要重新种。<br>进度已自动保存。`;
   G.bossDown = false;
-  show('plantPanel', false); game.setPlant(null);
+  show('plantPanel', false); show('shroomPanel', false); game.setPlant(null); G.selShroom = null;
   show('stageClear');
 };
 
@@ -357,7 +409,7 @@ $('nextBtn').onclick = () => {
 game.hooks.end = () => {
   const G = game.G, P = G.P;
   const cleared = G.win ? STAGE_COUNT : G.stage;
-  const gain = Math.floor((P.level * 2 + G.totalTime / 20 + P.kills * 1.5 + cleared * 10 + (G.win ? 60 : 0)) * (1 + rank('p_reward') * 0.06));
+  const gain = Math.floor((P.level * 2 + G.totalTime / 20 + P.kills * 1.5 + cleared * 10 + (P.hivesKilled || 0) * 4 + (G.win ? 60 : 0)) * (1 + rank('p_reward') * 0.06));
   sfx(G.win ? 'win' : 'lose');
   meta.spores += gain;
   meta.runs = (meta.runs || 0) + 1;
@@ -371,9 +423,10 @@ game.hooks.end = () => {
     <tr><td>到达关卡</td><td>${G.stage + 1} / ${STAGE_COUNT}</td></tr>
     <tr><td>存活时间</td><td>${m}分${s}秒</td></tr>
     <tr><td>等级</td><td>${P.level}</td></tr>
-    <tr><td>吞噬活物</td><td>${P.kills}</td></tr>`;
+    <tr><td>吞噬活物</td><td>${P.kills}</td></tr>
+    <tr><td>摧毁虫巢</td><td>${P.hivesKilled || 0}</td></tr>`;
   $('endSpores').textContent = '+' + gain;
-  show('hud', false); show('controls', false); show('siteBar', false); show('plantPanel', false);
+  show('hud', false); show('controls', false); show('siteBar', false); show('plantPanel', false); show('shroomPanel', false);
   refreshTitle();
   show('end');
 };
@@ -410,7 +463,7 @@ function updateHud(dt) {
   const n = Math.min(G.split, P.maxSplit);
   const ne = game.nextEvent();
   const ph = game.phaseOf(S);
-  $('evTag').textContent = `【${game.PHASES[ph].name}】` + (ne && ne.in > 0 ? ` 下一个：${ne.name} ${mmss(ne.in)}` : '') + (S.hideT > 0 ? ' · 隐匿中' : '') + (S.fakeT > 0 ? ' · 假死中' : '');
+  $('evTag').textContent = `【${game.PHASES[ph].name}】` + (ne && ne.in > 0 ? ` 下一个：${ne.name} ${mmss(ne.in)}` : '') + (() => { const h = game.hiveInfo(); return h && h.total ? ` · 虫巢 ${h.left}/${h.total}` : ''; })() + (S.hideT > 0 ? ' · 隐匿中' : '') + (S.fakeT > 0 ? ' · 假死中' : '');
   $('stats').textContent = `分裂 -${Math.round(P.cost * n * 10) / 10} 生命 · 长度 ${P.reach} 格 · 隐蔽 ${Math.round(P.stealth * 100)}% · 地上菇 ${S.shrooms.length}` +
     (P.mat ? ` · 菌毯 ${S.matCount}` : '') + (P.myco ? ` · 共生树 ${S.trees}` : '') + (P.precise ? ' · 精准' : ' · 只能定方向');
   show('splitBtn', P.maxSplit > 1);
@@ -419,8 +472,9 @@ function updateHud(dt) {
   show('bossRow', !!bi);
   if (bi) { $('bossName').textContent = bi.name; $('bossFill').style.width = bi.frac * 100 + '%'; }
   $('plantBtn').classList.toggle('on', !!G.plantType);
+  if (selShroom && !$('shroomPanel').classList.contains('hide')) renderShroomPanel();
   // 种菇面板让出右侧按钮的位置（竖屏）
-  if (!matchMedia('(max-height: 500px)').matches) $('plantPanel').style.right = ($('controls').offsetWidth + 20) + 'px'; else $('plantPanel').style.right = '';
+  for (const id of ['plantPanel', 'shroomPanel']) { if (!matchMedia('(max-height: 500px)').matches) $(id).style.right = ($('controls').offsetWidth + 20) + 'px'; else $(id).style.right = ''; }
   renderSkills();
   for (const k of game.skillInfo()) { const el = $('cd_' + k.id); if (el) el.style.height = (k.cd > 0 ? k.cd / k.max * 100 : 0) + '%'; }
 }

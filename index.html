@@ -96,6 +96,8 @@
   #skillBar { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
   #skillBar button { width: 56px; height: 56px; font-size: 12px; background: radial-gradient(#7e22ce, #3b0764); border-color: #e879f9; }
   #plantPanel { position: fixed; left: 8px; right: 100px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 11; background: var(--panel); border: 2px solid var(--border); border-radius: 6px; padding: 8px; }
+  #shroomPanel { position: fixed; left: 8px; right: 100px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 11; background: var(--panel); border: 2px solid var(--amber); border-radius: 6px; padding: 8px; }
+  body.modal #shroomPanel { visibility: hidden; }
   #plantList { display: flex; gap: 6px; overflow-x: auto; touch-action: pan-x; }
   #plantList button { flex: 0 0 auto; padding: 6px 8px; font-size: 12px; text-align: center; min-width: 64px; }
   #plantList button img { display: block; width: 26px; height: 26px; margin: 0 auto 2px; object-fit: contain; }
@@ -137,6 +139,7 @@
     #controls { flex-direction: row; align-items: flex-end; }
     #skillBar, #pick { flex-direction: row; }
     #plantPanel { left: auto; right: 8px; width: min(520px, 60vw); bottom: calc(86px + env(safe-area-inset-bottom)); }
+    #shroomPanel { left: auto; right: 8px !important; width: min(420px, 55vw); bottom: calc(86px + env(safe-area-inset-bottom)); }
     #siteBar { left: auto; right: 0; top: 0; bottom: 0; width: min(360px, 46vw); overflow-y: auto; padding: 8px; display: flex; align-items: flex-start; }
     #siteBar.hide { display: none; }
     #siteBar .panel { padding: 10px; }
@@ -173,6 +176,12 @@
   <div id="pick"><button class="small hide" id="splitBtn">×1 根</button><button class="small" id="focusBtn">回到本体</button></div>
   <div id="skillBar"></div>
   <button id="plantBtn" class="round"><span class="lbl">种菇</span></button>
+</div>
+
+<div id="shroomPanel" class="hide">
+  <div style="display:flex;align-items:center;gap:8px"><img id="spIcon" style="width:34px;height:34px"><div style="flex:1"><b id="spName"></b><div class="sub" id="spHp" style="text-align:left;font-size:12px"></div></div><button class="small" id="spClose">关闭</button></div>
+  <p id="spNext" style="font-size:12px;margin:6px 0"></p>
+  <div style="display:flex;gap:6px"><button class="small" id="spEvo" style="flex:1"></button><button class="small" id="spSell"></button></div>
 </div>
 
 <div id="plantPanel" class="hide">
@@ -241,9 +250,12 @@
     <h2>怎么玩</h2>
     <p>你是一颗不会动的蘑菇。一局 15 关，每关撑过 6 到 7 分钟就能进入下一关，第 15 关撑完就称霸了整片魔法森林。每过一关会自动存档。</p>
     <p><b>菌丝在地下</b>：从蘑菇上按住拖动放出菌丝，每次扣生命。菌丝碰到浆果、腐木、尸体会自动吸收。怪物看不见地下的菌丝。</p>
-    <p><b>菌丝会结网</b>：两根菌丝碰到一起会在交汇处融合成结点（发亮的小点），营养会走网里最近的路回到蘑菇，网织得越密越不怕被切断。拖菌丝时如果松手在另一段菌丝、结点或蘑菇上，就会直接长过去接上（预览线变青色）。</p>
+    <p><b>菌丝会结网</b>：两根菌丝碰到一起会在交汇处融合成结点（发亮的小点），营养会走网里最近的路回到蘑菇，网织得越密越不怕被切断。菌丝附近 1 格内的食物会被细须扒拉过来，但细须吸收只有菌丝直接接触的一半甚至更低，想吃得快还是要把菌丝长过去。拖菌丝时如果松手在另一段菌丝、结点或蘑菇上，就会直接长过去接上（预览线变青色）。</p>
     <p><b>营养要运回来</b>：吸收到的营养会变成光点，沿着菌丝运回本体或最近的地上菇，送到了才算经验和养分。离得远就在食物附近种个小蘑菇当中转站。</p>
     <p><b>潜伏期</b>：每关开头一段时间怪物发现不了你（第 1 关 3 分钟，“苟着”起手 5 分钟）。趁这时候发展、升级、布防。</p>
+    <p><b>虫巢</b>：每片森林里有几个虫巢，潜伏期过后会不断孵出虫子。让菌丝长到虫巢旁边就能把它慢慢分解掉，进攻菇也会打它。摧毁全部虫巢就能提前占领这片森林。</p>
+    <p><b>进化</b>：本体在 6、12、18 级时可以三选一进化。点一下种好的地上菇，可以花养分把它升到 2 级、3 级，3 级有特殊能力；也能铲掉返还一半养分。</p>
+    <p><b>特殊能力</b>：只有打倒精英怪和 Boss 才能获得。</p>
     <p><b>地上菇</b>：点右下角“种菇”，选一种，再点菌丝种下去，消耗养分。怪物只攻击地上的本体和地上菇。进攻菇负责打怪，光菇吸引火力，陷阱菇偷袭，小蘑菇当营养中转站。</p>
     <p><b>升级三选一</b>：解锁新的地上菇、元素（冰、火、毒、雷、光、暗）、本体技能（隐匿、假死、替身、回血）和各种真菌能力。一局最多学 8 种特殊能力，同类能力更容易刷到。</p>
     <p><b>事件</b>：虫潮、小鬼行军、干旱、精英怪、Boss（第 5、10、15 关）会按时间到来，顶部有倒计时。第 11 关起会出现能破坏菌丝的敌人：火甲虫（烧）、雷角甲（落雷，先出黄圈）、腐蚀史莱姆（酸液）、刃螳螂（冲刺，先亮红线），还有地下怪物（红圈）。</p>

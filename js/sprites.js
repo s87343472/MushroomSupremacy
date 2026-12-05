@@ -50,6 +50,14 @@ function tint(src, f) {
   return c;
 }
 
+// 只给蘑菇盖（洋红色部分）换色，用于本体进化外观
+export function tintCap(src, rgb) {
+  return tint(src, (r, g, b) => {
+    if (r > 110 && b > 110 && g < 120) { const l = (r + b) / 510 * 1.25; return [rgb[0] * l, rgb[1] * l, rgb[2] * l]; }
+    return [r, g, b];
+  });
+}
+
 export async function loadAssets(onProgress) {
   const meta = await (await fetch('assets/meta.json')).json();
   const jobs = [
