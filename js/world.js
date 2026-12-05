@@ -47,7 +47,8 @@ export function stageConfig(i) {
   // 虫潮：潜伏期结束后每 60~70 秒一波，越来越大
   let k = 0;
   for (let t = grace + 15; t < dur - 25; t += 65 - Math.min(15, i)) {
-    ev.push({ t, type: 'wave', fb: 2 + Math.floor(i * 0.8) + k, fs: Math.floor((i + k) / 2), fg: i >= 5 ? Math.floor((i - 3 + k) / 4) : 0, fire: hard ? 1 + Math.floor(k / 2) : 0 });
+    ev.push({ t, type: 'wave', fb: 2 + Math.floor(i * 0.8) + k, fs: Math.floor((i + k) / 2), fg: i >= 5 ? Math.floor((i - 3 + k) / 4) : 0, fire: n >= 11 ? 1 + Math.floor(k / 2) : 0,
+      thunder: n >= 12 ? 1 + Math.floor(k / 3) : 0, acid: n >= 13 ? (k % 2 === 0 ? 1 : 0) + Math.floor(k / 3) : 0, slash: n >= 14 ? 1 + Math.floor(k / 3) : 0 });
     k++;
   }
   if (i >= 1) ev.push({ t: Math.round(grace + (dur - grace) * 0.35), type: 'march', n: 5 + i });
@@ -58,6 +59,7 @@ export function stageConfig(i) {
   ev.sort((a, c) => a.t - c.t);
   return {
     ...b, n, name: b.name + ' · 第 ' + n + ' 关', biome: b.name, dur, grace, diff, boss, hard, final: n === STAGE_COUNT,
+    specials: ['火甲虫', '雷角甲', '腐蚀史莱姆', '刃螳螂'].slice(0, hard ? Math.min(4, n - 10) : 0),
     events: ev,
     spawn: { ant0: 3 + Math.min(4, Math.floor(i / 2)), beetle0: 1 + Math.floor(i / 3), slug0: i >= 5 ? 1 : 0,
       antEvery: Math.max(25, 45 - i * 2), antMax: 8 + i, beetleEvery: Math.max(40, 80 - i * 3), beetleMax: 3 + Math.floor(i / 2), slugEvery: i >= 4 ? Math.max(60, 120 - i * 4) : 0, slugMax: 1 + Math.floor(i / 4) },

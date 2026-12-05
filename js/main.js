@@ -208,7 +208,7 @@ function enterSitePhase() {
   show('siteBar');
   $('siteTitle').textContent = cfg.name + ' / ' + STAGE_COUNT;
   const grace = game.G.S.grace;
-  $('siteDesc').innerHTML = cfg.desc + `<br>撑过 <b>${(cfg.dur / 60).toFixed(1).replace('.0', '')} 分钟</b>就过关。前 <b>${Math.round(grace / 6) / 10} 分钟</b>是潜伏期，怪物发现不了你。` + (cfg.boss ? '<br><b>本关有 Boss。</b>' : '') + (cfg.hard ? '<br>这里有能破坏菌丝的敌人。' : '');
+  $('siteDesc').innerHTML = cfg.desc + `<br>撑过 <b>${(cfg.dur / 60).toFixed(1).replace('.0', '')} 分钟</b>就过关。前 <b>${Math.round(grace / 6) / 10} 分钟</b>是潜伏期，怪物发现不了你。` + (cfg.boss ? '<br><b>本关有 Boss。</b>' : '') + (cfg.specials.length ? '<br>会破坏菌丝的敌人：<b>' + cfg.specials.join('、') + '</b>' : '');
   $('siteInfo').textContent = '';
   $('rootBtn').disabled = true;
   const box = $('siteBtns');

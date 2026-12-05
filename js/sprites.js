@@ -94,5 +94,15 @@ export async function loadAssets(onProgress) {
   // 火甲虫：11 关起出现，会烧断菌丝
   ANIM.burner_anim = { ...ANIM.beetle_anim, img: tint(IMG.beetle_anim, (r, g, b) => [g * 1.2 + 50, g * 0.45, 15]) };
   IMG.burner_dead = deadVersion(tint(IMG.beetle, (r, g, b) => [g * 1.2 + 50, g * 0.45, 15]));
+  // 雷角甲（黄）、腐蚀史莱姆（紫绿）、刃螳螂（钢红）
+  const th = (r, g, b) => [g * 1.1 + 70, g * 1.0 + 45, b * 0.2];
+  const ac = (r, g, b) => [r * 0.4 + g * 0.45 + 40, g * 0.55 + 10, g * 0.85 + 50];
+  const sl = (r, g, b) => [r * 0.6 + g * 0.5 + 70, g * 0.3 + 20, b * 0.5 + 45];
+  ANIM.thunder_anim = { ...ANIM.beetle_anim, img: tint(IMG.beetle_anim, th) };
+  ANIM.acid_anim = { ...ANIM.slime_anim, img: tint(IMG.slime_anim, ac) };
+  ANIM.slash_anim = { ...ANIM.imp_anim, img: tint(IMG.imp_anim, sl) };
+  IMG.thunder_dead = deadVersion(tint(IMG.beetle, th));
+  IMG.acid_dead = deadVersion(tint(IMG.slime, ac));
+  IMG.slasher_dead = deadVersion(tint(IMG.imp, sl));
   try { await document.fonts.load('16px Silkscreen'); } catch (e) { /* 字体加载失败就用系统字体 */ }
 }

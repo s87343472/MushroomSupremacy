@@ -28,7 +28,7 @@ const FOOD = {
   scroll: { name: '古旧卷轴', spr: 'scroll', nut: 16, rate: 1, r: 0.45, skill: ['random', 0.5] },
 };
 const FW = { berry: 13, rotting_plant: 22, beetle_dead: 16, animal_carcass: 22, mana_ore: 15, crystal_shard: 13, potion: 10, scroll: 13,
-  ant_dead: 12, slug_dead: 17, boar_dead: 30, fbeetle_dead: 14, fslug_dead: 17, fbig_dead: 24, beetleKing_dead: 24, slugKing_dead: 28, burner_dead: 16, bigLog: 34 };
+  ant_dead: 12, slug_dead: 17, boar_dead: 30, fbeetle_dead: 14, fslug_dead: 17, fbig_dead: 24, beetleKing_dead: 24, slugKing_dead: 28, burner_dead: 16, thunder_dead: 16, acid_dead: 18, slasher_dead: 13, bigLog: 34 };
 
 // ---------- 怪物 ----------
 // seeker：主动搜寻地上的蘑菇；burn：走过的地方会烧断菌丝（11 关起）
@@ -39,6 +39,9 @@ const MT = {
   fbeetle: { name: '蕈甲', anim: 'fbeetle_anim', size: 14, hp: 12, speed: 1.7, tier: 1, sense: 99, notice: 1, bite: 3, biteCd: 1, nut: 20, seeker: true },
   fslug: { name: '噬菌蛞蝓', anim: 'fslug_anim', size: 17, hp: 35, speed: 0.9, tier: 2, sense: 99, notice: 1, bite: 7, biteCd: 1.1, nut: 45, seeker: true },
   fbig: { name: '巨型噬菌蛞蝓', anim: 'fslug_anim', size: 25, hp: 90, speed: 0.75, tier: 3, sense: 99, notice: 1, bite: 12, biteCd: 1.2, nut: 110, seeker: true },
+  thunder: { name: '雷角甲', anim: 'thunder_anim', size: 16, hp: 34, speed: 1.1, tier: 2, sense: 99, notice: 1, bite: 5, biteCd: 1, nut: 45, seeker: true, special: 'thunder' },
+  acid: { name: '腐蚀史莱姆', anim: 'acid_anim', size: 19, hp: 60, speed: 0.65, tier: 3, sense: 99, notice: 1, bite: 8, biteCd: 1.2, nut: 70, seeker: true, special: 'acid' },
+  slasher: { name: '刃螳螂', anim: 'slash_anim', size: 15, hp: 26, speed: 1.4, tier: 2, sense: 99, notice: 1, bite: 6, biteCd: 0.9, nut: 40, seeker: true, special: 'slash' },
   burner: { name: '火甲虫', anim: 'burner_anim', size: 16, hp: 30, speed: 1.3, tier: 2, sense: 99, notice: 1, bite: 5, biteCd: 1, nut: 40, seeker: true, burn: true },
   beetleKing: { name: '甲虫王', anim: 'beetle_anim', size: 27, hp: 160, speed: 1.05, tier: 3, sense: 99, notice: 1, bite: 10, biteCd: 1.1, nut: 160, seeker: true, elite: true },
   slugKing: { name: '史莱姆王', anim: 'slime_anim', size: 31, hp: 240, speed: 0.7, tier: 4, sense: 99, notice: 1, bite: 14, biteCd: 1.3, nut: 220, seeker: true, elite: true },
@@ -251,7 +254,7 @@ export function startStage(i) {
     aim: null, sel: -1,
     mat: new Float32Array(W * H), matCount: 0, matT: 0, trees: 0, treeSet: null,
     grace: cfg.grace + (G.P.graceBonus ? (i === 0 ? G.P.graceBonus : G.P.graceBonus / 2) : 0),
-    ei: 0, phaseI: -1, warned: false, drought: 0, moleLeft: 0, moleT: 0, moles: [], ping: null,
+    strikes: [], acid: new Float32Array(W * H), acidTiles: new Set(), ei: 0, phaseI: -1, warned: false, drought: 0, moleLeft: 0, moleT: 0, moles: [], ping: null,
     cd: { hide: 0, fake: 0, decoy: 0, heal: 0 }, hideT: 0, fakeT: 0, healT: 0,
     lureT: 8, fruitT: 25, ringT: 30, rainT: 60 + Math.random() * 40, rain: 0, scleroUsed: false, deliverT: 0,
   };
@@ -383,7 +386,7 @@ function killNode(n, why) {
   n.alive = false;
   removeFromGrid(n);
   if (n.shroom && n.shroom.alive) killShroom(n.shroom);
-  burst(n.x, n.y, why === 'fire' ? '#fb923c' : '#a16207', 4);
+  burst(n.x, n.y, { fire: '#fb923c', thunder: '#fde047', acid: '#a3e635', slash: '#f87171' }[why] || '#a16207', 4);
   reconnect();
   S.branches = S.branches.filter(b => live(S.nodes[b.last]));
   S.lightDirty = true;
@@ -738,6 +741,7 @@ function updateShrooms(dt) {
     if (s.glowT > 0) s.glowT -= dt;
     if (s.type === 'decoy') { s.life -= dt; if (s.life <= 0) { killShroom(s); continue; } }
     const tt = TT[s.type];
+    if (s.stunT > 0) { s.stunT -= dt; if (R() < dt * 8) S.parts.push({ x: s.x + (R() - 0.5) * 0.6, y: s.y - 0.6, vx: 0, vy: -0.4, life: 0.4, max: 0.4, col: '#fde047', size: 1.5 }); continue; }
     s.cd -= dt * P.spdMul;
     if (s.type === 'shooter') {
       if (s.cd > 0) continue;
@@ -830,8 +834,17 @@ function loseTarget(m) {
 }
 
 // ---------- 怪物 ----------
+const SPECIAL_TIP = {
+  burner: '火甲虫：走过的地方会烧断菌丝，优先打掉它',
+  thunder: '雷角甲：会往附近的菌丝上落雷（地上先出现黄圈），连劈好几段，还会麻痹地上菇',
+  acid: '腐蚀史莱姆：走过的地方留下酸液，泡在里面的菌丝会被腐蚀断，地上菇也会掉血',
+  slash: '刃螳螂：会对着菌丝直线冲刺（先亮出红线），冲过的菌丝全部斩断',
+};
+
 function spawnMonster(type) {
   const S = G.S, mt = MT[type], diff = S.cfg.diff;
+  const key = mt.special || (mt.burn ? 'burner' : null);
+  if (key) { G.seenSpecial = G.seenSpecial || {}; if (!G.seenSpecial[key]) { G.seenSpecial[key] = true; setTimeout(() => hooks.toast('新敌人 · ' + SPECIAL_TIP[key], 6), 2500); } }
   const core = S.core;
   const hp = mt.hp * diff;
   const m = { type, x: 0, y: 0, hp, maxHp: hp, bite: mt.bite * (1 + (diff - 1) * 0.6), state: 'patrol', loop: null, li: 0, dir: R() < 0.5 ? 1 : -1,
@@ -951,9 +964,49 @@ function updateMonster(m, dt) {
 
   // 火甲虫：走过的地方烧断菌丝
   if (mt.burn) { const n = nearestNode(m.x, m.y, 0.6); if (n && n.i !== 0) killNode(n, 'fire'); }
+  // 雷角甲：往附近菌丝落雷
+  if (mt.special === 'thunder' && !S.hidden) {
+    m.zapT = (m.zapT ?? 3 + R() * 3) - dt;
+    if (m.zapT <= 0) {
+      m.zapT = 7;
+      const n = nearestNode(m.x, m.y, 5, q => q.i !== 0);
+      if (n) S.strikes.push({ node: n.i, x: n.x, y: n.y, t: 1, src: m });
+    }
+  }
+  // 腐蚀史莱姆：留下酸液
+  if (mt.special === 'acid') {
+    const k = Math.floor(m.y) * W + Math.floor(m.x);
+    if (S.acid[k] < 9.5) { S.acid[k] = 10; S.acidTiles.add(k); }
+  }
+  // 刃螳螂：蓄力后直线冲刺，斩断经过的菌丝
+  if (mt.special === 'slash') {
+    if (m.dash) {
+      const d = m.dash;
+      if (d.wind > 0) { d.wind -= dt; return; }
+      const v = 8 * dt;
+      const nx = m.x + d.dx * v, ny = m.y + d.dy * v;
+      if (d.left <= 0 || !inMap(Math.floor(nx), Math.floor(ny)) || blocked(S.map[Math.floor(ny) * W + Math.floor(nx)])) { m.dash = null; m.path = null; m.repath = 0; return; }
+      m.x = nx; m.y = ny; d.left -= v; m.face = d.dx > 0 ? 1 : -1;
+      for (let q = nearestNode(m.x, m.y, 0.55, z => z.i !== 0); q; q = nearestNode(m.x, m.y, 0.55, z => z.i !== 0)) killNode(q, 'slash');
+      return;
+    }
+    if (!S.hidden && !(m.confT > 0) && !(m.rootT > 0)) {
+      m.dashCd = (m.dashCd ?? 2 + R() * 3) - dt;
+      if (m.dashCd <= 0) {
+        const n = nearestNode(m.x, m.y, 6, q => q.i !== 0);
+        if (n) {
+          const dx = n.x - m.x, dy = n.y - m.y, l = Math.hypot(dx, dy) || 1;
+          m.dash = { dx: dx / l, dy: dy / l, left: Math.max(4, l + 2.5), wind: 0.6, x0: m.x, y0: m.y };
+          m.dashCd = 5.5;
+          return;
+        }
+        m.dashCd = 1;
+      }
+    }
+  }
 
   // 致幻：乱走，不攻击
-  if (m.confT > 0) { m.confT -= dt; m.path = null; m.wait = 0; wander(m, sp, dt); return; }
+  if (m.confT > 0) { m.confT -= dt; m.path = null; m.wait = 0; m.dash = null; wander(m, sp, dt); return; }
 
   if (mt.boss) {
     m.repath -= dt;
@@ -1096,6 +1149,42 @@ function updateEvents(dt) {
   if (e && S.time >= e.t) { S.ei++; S.warned = false; runEvent(e); }
   if (S.drought > 0) { S.drought -= dt; if (S.drought <= 0) hooks.toast('干旱结束了'); }
   if (S.moleLeft > 0) { S.moleT -= dt; if (S.moleT <= 0) { S.moleT = 6; S.moleLeft--; startMole(); } }
+  // 落雷：1 秒预警后沿菌丝连劈 5 段，麻痹附近地上菇
+  for (const st of S.strikes) {
+    st.t -= dt;
+    if (st.t <= 0 && !st.done) {
+      st.done = true;
+      const start = S.nodes[st.node];
+      if (live(start)) {
+        const q = [start], hit = [];
+        while (q.length && hit.length < 5) {
+          const n = q.shift();
+          if (!live(n) || n.i === 0 || hit.includes(n)) continue;
+          hit.push(n);
+          for (const k of [n.parent, ...n.children]) if (k >= 0) q.push(S.nodes[k]);
+        }
+        st.path = hit.map(n => [n.x, n.y]);
+        for (const n of hit) killNode(n, 'thunder');
+      }
+      for (const sh of S.shrooms) if (sh.alive && Math.hypot(sh.x - st.x, sh.y - st.y) < 2) { sh.stunT = 3; damageStruct(sh, 6); }
+      if (Math.hypot(S.core.x - st.x, S.core.y - st.y) < 1.5) damageCore(6);
+      burst(st.x, st.y, '#fde047', 16);
+      hooks.sfx('kill'); hooks.buzz(60);
+    }
+  }
+  S.strikes = S.strikes.filter(st => st.t > -0.35);
+  // 酸液：泡在里面的菌丝 2.5 秒后断，地上菇持续掉血
+  for (const k of S.acidTiles) {
+    S.acid[k] -= dt;
+    if (S.acid[k] <= 0) { S.acid[k] = 0; S.acidTiles.delete(k); continue; }
+    for (const i of [...S.grid[k]]) {
+      const n = S.nodes[i];
+      if (!live(n) || n.i === 0) continue;
+      n.acidT = (n.acidT || 0) + dt;
+      if (n.acidT > 2.5) killNode(n, 'acid');
+    }
+  }
+  for (const sh of S.shrooms) if (sh.alive && S.acid[Math.floor(sh.y) * W + Math.floor(sh.x)] > 0) damageStruct(sh, 4 * dt);
   for (const mo of S.moles) {
     mo.t -= dt;
     if (mo.t <= 0 && !mo.done) {
@@ -1111,8 +1200,9 @@ function updateEvents(dt) {
 function runEvent(e) {
   const S = G.S;
   if (e.type === 'wave') {
-    for (const [k, n] of [['fbeetle', e.fb || 0], ['fslug', e.fs || 0], ['fbig', e.fg || 0], ['burner', e.fire || 0]]) for (let i = 0; i < n; i++) spawnMonster(k);
-    hooks.toast(e.fire ? '噬菌虫潮来了！里面有会烧断菌丝的火甲虫' : '噬菌虫潮来了！红色箭头是它们的方向', 4);
+    for (const [k, n] of [['fbeetle', e.fb || 0], ['fslug', e.fs || 0], ['fbig', e.fg || 0], ['burner', e.fire || 0], ['thunder', e.thunder || 0], ['acid', e.acid || 0], ['slasher', e.slash || 0]]) for (let i = 0; i < n; i++) spawnMonster(k);
+    const sp = [e.fire && '火甲虫', e.thunder && '雷角甲', e.acid && '腐蚀史莱姆', e.slash && '刃螳螂'].filter(Boolean);
+    hooks.toast(sp.length ? '噬菌虫潮来了！里面有会破坏菌丝的' + sp.join('、') : '噬菌虫潮来了！红色箭头是它们的方向', 4);
     hooks.sfx('wave');
   } else if (e.type === 'march') startMarch(e.n);
   else if (e.type === 'drought') { S.drought = e.dur; hooks.toast('干旱！' + e.dur + ' 秒内吸收减半、菌丝长得慢', 4); }
@@ -1381,6 +1471,17 @@ export function render(now) {
   ctx.imageSmoothingQuality = 'high';
   const shadow = (x, y, rx) => { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, y, rx, rx * 0.35, 0, 0, Math.PI * 2); ctx.fill(); };
 
+  if (S.acidTiles.size) {
+    for (const k of S.acidTiles) {
+      const x = k % W, y = (k / W) | 0;
+      if (!vis(x, y)) continue;
+      const a = Math.min(1, S.acid[k] / 2);
+      ctx.fillStyle = 'rgba(132,204,22,' + 0.28 * a + ')';
+      ctx.beginPath(); ctx.arc(x * 16 + 8, y * 16 + 8, 9, 0, 6.28); ctx.fill();
+      ctx.fillStyle = 'rgba(168,85,247,' + 0.22 * a + ')';
+      ctx.beginPath(); ctx.arc(x * 16 + 6 + Math.sin(t * 2 + k) * 2, y * 16 + 9, 4, 0, 6.28); ctx.fill();
+    }
+  }
   if (P.mat && S.matCount) { ctx.globalAlpha = 0.85 + 0.15 * Math.sin(t * 1.5); ctx.drawImage(matCanvas, 0, 0, W * 16, H * 16); ctx.globalAlpha = 1; }
 
   // 食物
@@ -1512,6 +1613,22 @@ export function render(now) {
     ctx.beginPath(); ctx.arc(mo.x * 16, mo.y * 16, 1.8 * 16 * k, 0, 6.28); ctx.fill();
   }
   if (S.ping) { ctx.strokeStyle = 'rgba(251,191,36,' + (0.4 + 0.6 * Math.abs(Math.sin(t * 4))) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(S.ping.x * 16, S.ping.y * 16, 14 + 6 * Math.sin(t * 4), 0, 6.28); ctx.stroke(); }
+  for (const st of S.strikes) {
+    if (!st.done) {
+      ctx.strokeStyle = 'rgba(253,224,71,' + (0.4 + 0.6 * Math.abs(Math.sin(t * 18))) + ')'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(st.x * 16, st.y * 16, 12 * (1.2 - st.t * 0.4), 0, 6.28); ctx.stroke();
+    } else {
+      ctx.strokeStyle = 'rgba(254,249,195,' + Math.max(0, 1 + st.t * 3) + ')'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(st.x * 16 + 6, st.y * 16 - 60); ctx.lineTo(st.x * 16 - 4, st.y * 16 - 30); ctx.lineTo(st.x * 16 + 3, st.y * 16 - 25); ctx.lineTo(st.x * 16, st.y * 16); ctx.stroke();
+      if (st.path && st.path.length > 1) { ctx.beginPath(); ctx.moveTo(st.path[0][0] * 16, st.path[0][1] * 16); for (const [x, y] of st.path) ctx.lineTo(x * 16 + (R() - 0.5) * 3, y * 16 + (R() - 0.5) * 3); ctx.stroke(); }
+    }
+  }
+  for (const m of S.monsters) {
+    if (!m.dash || m.dash.wind <= 0) continue;
+    ctx.strokeStyle = 'rgba(239,68,68,' + (0.5 + 0.5 * Math.sin(t * 25)) + ')'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(m.x * 16, m.y * 16); ctx.lineTo((m.x + m.dash.dx * m.dash.left) * 16, (m.y + m.dash.dy * m.dash.left) * 16); ctx.stroke();
+    ctx.setLineDash([]);
+  }
   // 种菇模式：显示可种的菌丝范围和射程
   if (G.plantType && S.phase === 'play') {
     const tt = TT[G.plantType];
