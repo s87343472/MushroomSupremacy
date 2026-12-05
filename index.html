@@ -7,6 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0b0f14">
 <title>菌菇称霸记</title>
+<meta name="description" content="像素风肉鸽小游戏：你是一颗不会动的蘑菇，靠菌丝蔓延吞噬成长，称霸魔法森林。">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
 <style>
   @font-face { font-family: 'Silkscreen'; src: url('assets/Silkscreen-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
   @font-face { font-family: 'Silkscreen'; src: url('assets/Silkscreen-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
@@ -26,7 +30,22 @@
   .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
     padding: 24px 18px calc(24px + env(safe-area-inset-bottom)); background: rgba(3,10,7,.8); z-index: 20; overflow-y: auto; touch-action: pan-y; }
   .screen.solid { background: radial-gradient(ellipse at 50% 30%, rgba(20,60,40,.55) 0%, rgba(3,10,7,.96) 70%), url('assets/mossy_floor.jpg') center / 380px; }
-  #talents, #help { z-index: 30; }
+  #talents, #help, #settings, #about { z-index: 30; }
+  @media (max-height: 720px) {
+    #logo { width: 72px; height: 72px; } h1 { font-size: 28px; }
+    #title .col { gap: 8px; margin-top: 10px; } #title .col button { padding: 7px 14px; }
+    #title { justify-content: flex-start; padding-top: 30px; }
+  }
+  .health { position: absolute; left: 0; right: 0; bottom: calc(10px + env(safe-area-inset-bottom)); text-align: center; font-size: 11px; line-height: 1.6; color: rgba(153,246,228,.55); padding: 0 12px; }
+  .ver { position: absolute; right: 10px; top: calc(8px + env(safe-area-inset-top)); font-size: 11px; color: rgba(153,246,228,.5); }
+  .setRow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #1f5136; }
+  .setRow span { flex: 1; font-size: 14px; }
+  .setRow input { width: 120px; accent-color: #14b8a6; }
+  .setRow b { width: 28px; text-align: right; }
+  button.danger { border-color: var(--red); color: #fecaca; }
+  #talentTabs button.on { border-color: var(--amber); color: var(--amber); }
+  .tierHead { margin-top: 10px; font-size: 13px; color: #c4b5fd; }
+  .talent.locked { opacity: .45; }
   .strain { padding: 12px 0; border-bottom: 1px solid #1f5136; }
   .strain h3 { margin: 0 0 4px; font-size: 17px; color: var(--amber); }
   .strain h3 small { color: var(--muted); font-size: 13px; margin-left: 6px; }
@@ -147,7 +166,36 @@
     <button class="main" id="startBtn">开始</button>
     <button id="talentBtn">天赋</button>
     <button id="helpBtn">怎么玩</button>
-    <button class="soundBtn">音乐：开</button>
+    <button id="settingsBtn">设置</button>
+    <button id="aboutBtn">关于</button>
+  </div>
+  <div class="health">抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。<br>适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。</div>
+  <div class="ver" id="verTag"></div>
+</div>
+
+<div id="settings" class="screen hide">
+  <div class="panel">
+    <h2>设置</h2>
+    <div class="setRow"><span>音乐音量</span><input type="range" id="musicVol" min="0" max="100" step="5"><b id="musicVal"></b></div>
+    <div class="setRow"><span>音效</span><button class="small" id="sfxBtn"></button></div>
+    <div class="setRow"><span>震动（部分手机支持）</span><button class="small" id="vibBtn"></button></div>
+    <div class="setRow"><span>画质（卡顿时选流畅）</span><button class="small" id="resBtn"></button></div>
+    <div class="setRow"><span>清除全部存档</span><button class="small danger" id="resetBtn">清除</button></div>
+    <button class="main" style="width:100%;margin-top:14px" data-close>返回</button>
+  </div>
+</div>
+
+<div id="about" class="screen hide">
+  <div class="panel">
+    <h2>关于 <span class="sub" id="aboutVer"></span></h2>
+    <p>《菌菇称霸记》是一款像素风肉鸽小游戏。你是一颗不会动的蘑菇，靠菌丝蔓延、吞噬腐烂物和猎物成长，从苟活到反杀，最终称霸整片魔法森林。很多能力取材于真实真菌的生存和繁殖方式。</p>
+    <h2 style="margin-top:14px;font-size:17px">更新日志</h2>
+    <div id="changelog" style="font-size:13px"></div>
+    <h2 style="margin-top:14px;font-size:17px">隐私说明</h2>
+    <p style="font-size:13px">本游戏不需要注册登录，不收集任何个人信息。存档和设置只保存在你自己的设备上，清除浏览器数据或在设置里清除存档后无法恢复。</p>
+    <h2 style="margin-top:14px;font-size:17px">致谢与授权</h2>
+    <p style="font-size:13px">像素字体 Silkscreen（作者 Jason Kottke），按 SIL Open Font License 1.1 授权使用。</p>
+    <button class="main" style="width:100%;margin-top:14px" data-close>返回</button>
   </div>
 </div>
 
@@ -178,6 +226,7 @@
 <div id="talents" class="screen hide">
   <div class="panel">
     <h2>天赋 <span class="spores" style="font-size:15px">孢子 <span id="talentSpores">0</span></span></h2>
+    <div id="talentTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"></div>
     <div id="talentList"></div>
     <button class="main" style="width:100%;margin-top:14px" data-close>返回</button>
   </div>
@@ -204,7 +253,7 @@
     <div class="col" style="margin:14px auto 0">
       <button class="main" id="resumeBtn">继续</button>
       <button id="helpBtn2">怎么玩</button>
-      <button class="soundBtn">音乐：开</button>
+      <button id="settingsBtn2">设置</button>
       <button id="quitBtn">放弃本局</button>
     </div>
   </div>

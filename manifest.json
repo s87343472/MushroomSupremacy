@@ -1,0 +1,14 @@
+{
+  "name": "菌菇称霸记",
+  "short_name": "菌菇称霸记",
+  "description": "像素风肉鸽小游戏：你是一颗不会动的蘑菇，靠菌丝蔓延吞噬成长，称霸魔法森林。",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#050b08",
+  "theme_color": "#050b08",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

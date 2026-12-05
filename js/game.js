@@ -3,7 +3,8 @@ import { W, H, T, STAGES, blocked, inMap, generate, findPath, paintTerrain, rng 
 import { IMG, ANIM } from './sprites.js';
 import { rank } from './meta.js';
 
-export const hooks = { toast() {}, levelUp() {}, stageClear() {}, end() {}, site() {} };
+export const hooks = { toast() {}, levelUp() {}, stageClear() {}, end() {}, site() {}, sfx() {}, buzz() {} };
+export const settings = { hiRes: true };
 export let G = null;
 
 let R = Math.random;
@@ -109,6 +110,7 @@ const TAG_OF = {
 export function tagOf(id) { return TAG_OF[id]; }
 export function isSpecial(id) { return !COMMON.has(id); }
 export function slotsUsed(P) { return Object.keys(P.taken).filter(isSpecial).length; }
+export function slotMax(P) { return SLOT_MAX + (P.slotBonus || 0); }
 
 // 起手流派：只决定起点，之后什么都能学
 export const STRAINS = [
@@ -121,7 +123,7 @@ export const STRAINS = [
     desc: '菌丝就是陷阱，开局就能缠住小虫吃掉，但动静大。',
     trait: '天生：捕虫菌环 1 级，生命上限 +15，隐蔽 -10%',
     bio: '平菇会分泌毒滴麻痹线虫，再用菌丝把它们消化掉。',
-    apply: P => { P.bind = 1; P.taken.bind = 1; P.maxHp += 15; P.stealth = Math.max(0, P.stealth - 0.1); } },
+    apply: P => { P.bind += 1; P.taken.bind = 1; P.maxHp += 15; P.stealth = Math.max(0, P.stealth - 0.1); } },
   { id: 'healer', name: '奶妈', fungus: '蜜环菌', tag: 'sustain',
     desc: '和树木共生、扎根回血，越拖越稳。',
     trait: '天生：菌根共生 1 级，土壤回血翻倍',
@@ -140,19 +142,24 @@ const SKILLS = {
 export function newRun(strainId = 'hide') {
   const strain = STRAINS.find(x => x.id === strainId) || STRAINS[0];
   const P = {
-    maxHp: 50 + rank('hp') * 8, hp: 0,
-    cost: 6 - rank('cost') * 0.5,
-    grow: 1.5 * (1 + rank('grow') * 0.08),
-    reach: 5 + rank('reach') * 0.5,
-    sight: 2.5,
-    absorb: 2.6 * (1 + rank('absorb') * 0.08),
-    stealth: rank('stealth') * 0.04,
-    regen: 0, bind: 0, poison: 0, armor: 0,
-    smokeCd: 30 * (1 - rank('smoke') * 0.08), smokeR: 5,
+    maxHp: 50 + rank('b_hp') * 6, hp: 0,
+    cost: 6 - rank('b_cost') * 0.25,
+    grow: 1.5 * (1 + rank('b_grow') * 0.04),
+    reach: 5 + rank('b_reach') * 0.25,
+    sight: 2.5 + rank('s_sight') * 0.1,
+    absorb: 2.6 * (1 + rank('b_absorb') * 0.04),
+    stealth: 0,
+    regen: rank('c_regen') * 0.1, bind: rank('h_start'), poison: 0, armor: 0,
+    smokeCd: 30 * (1 - rank('c_smoke') * 0.06), smokeR: 5,
+    // 天赋带来的倍率
+    soilMul: 1 + rank('b_soil') * 0.1, bindMul: 1 + rank('h_bind') * 0.1, poisonMul: 1 + rank('h_poison') * 0.15,
+    corpseMul: 1 + rank('h_corpse') * 0.1, chewMul: 1 + rank('s_tough') * 0.1, mycoMul: 1 + rank('s_tree') * 0.15,
+    sporeCdMul: 1 - rank('p_spore') * 0.06, fruitMul: 1 - rank('p_fruit') * 0.08, healMul: 1 + rank('c_heal') * 0.1,
+    slotBonus: rank('c_slot'), tagLuck: { hunt: rank('h_luck'), spread: rank('s_luck'), spore: rank('p_luck'), sustain: rank('c_luck') },
     precise: false, maxSplit: 1, cordUnlocked: false,
     dew: false, shield: false, shieldT: 0,
     level: 1, exp: 0, kills: 0, taken: {}, skills: [],
-    mat: false, matRate: 0.35, matDot: 0,
+    mat: false, matRate: 0.35 * (1 + rank('s_mat') * 0.1), matDot: 0,
     whiteRot: false, fusion: false, myco: 0, foxfire: false, sclerotium: false, sporeShot: false, cordyceps: false, invulT: 0,
     carry: false, fragment: false, fruit: 0, ring: 0, dikaryon: false, sporeCheap: false, sporeRange: 14,
   };
@@ -166,7 +173,7 @@ export function startStage(i) {
   G.stage = i;
   const cfg = STAGES[i];
   const seed = (Math.random() * 1e9) | 0;
-  const nSites = 4 + rank('sites');
+  const nSites = 4 + rank('b_sites');
   const w = generate(seed, cfg, nSites);
   R = rng(seed ^ 0x9e3779b9);
   const S = {
@@ -280,6 +287,7 @@ export function rootAt(i) {
   for (let k = 0; k < sp.ant0; k++) spawnMonster('ant');
   for (let k = 0; k < sp.beetle0; k++) spawnMonster('beetle');
   for (let k = 0; k < sp.slug0; k++) spawnMonster('slug');
+  if (G.stage === 0 && rank('b_lv')) { G.P.level += rank('b_lv'); G.pendingLv += rank('b_lv'); }
   G.cam = { x: s.x + 0.5, y: s.y + 0.5 };
   G.zoom = defaultZoom();
   S.lightDirty = true;
@@ -410,6 +418,7 @@ function killNode(n, chewed) {
   if (chewed) {
     damageCore(1, null, true);
     burst(n.x, n.y, '#ff6a5a', 6);
+    hooks.sfx('chew');
     if (S.chewMsgT <= 0) { hooks.toast('菌丝被啃断了！'); S.chewMsgT = 6; }
   }
   if (n.outpost) hooks.toast('一个分株小蘑菇被吃掉了');
@@ -456,6 +465,7 @@ function startBranches(from, tx, ty) {
   if (!plan) return;
   if (!plan.ok) { hooks.toast(P.hp <= plan.cost ? '生命不足，无法分裂菌丝' : '这个方向长不过去'); return; }
   P.hp -= plan.cost;
+  hooks.sfx('grow');
   floater(from.x, from.y - 0.6, '-' + fmt(plan.cost), '#ff8a7a');
   for (const r of plan.rays) {
     if (r.len < 0.5) continue;
@@ -582,7 +592,7 @@ function absorbFood(dt) {
     const amt = Math.min(f.nut, P.absorb * (1 + S.dika * 0.1) * f.rate * rot * (onMat(f.x, f.y) ? 1.5 : 1) * dt);
     f.nut -= amt;
     gainExp(amt);
-    heal(amt * 0.5);
+    heal(amt * 0.5 * P.healMul);
     f.sparkT -= dt;
     if (f.sparkT <= 0) {
       f.sparkT = 0.18;
@@ -591,6 +601,7 @@ function absorbFood(dt) {
     if (f.nut <= 0) {
       f.dead = true;
       burst(f.x, f.y, '#c8ff9a', 8);
+      hooks.sfx('eat');
       if (f.skill && R() < f.skill[1]) grantSkill(f.skill[0]);
     }
   }
@@ -629,7 +640,7 @@ function damageCore(dmg, m, silent) {
   }
   const d = dmg * (silent ? 1 : 1 - P.armor);
   P.hp -= d;
-  if (!silent) { floater(S.nodes[0].x, S.nodes[0].y - 0.8, '-' + fmt(d), '#ff5a4a'); G.hurtT = 0.3; }
+  if (!silent) { floater(S.nodes[0].x, S.nodes[0].y - 0.8, '-' + fmt(d), '#ff5a4a'); G.hurtT = 0.3; hooks.sfx('hurt'); hooks.buzz(40); }
 }
 
 // ---------- 升级 ----------
@@ -653,6 +664,7 @@ function updateWaves() {
   if (!G.waveWarned && G.totalTime >= w.t - 8) {
     G.waveWarned = true;
     hooks.toast('地下传来窸窣声……一群噬菌虫正循着气味爬来！', 4);
+    hooks.sfx('wave'); hooks.buzz(120);
   }
   if (G.totalTime >= w.t) {
     G.waveI++; G.waveWarned = false;
@@ -663,14 +675,14 @@ function updateWaves() {
 
 export function pickUpgrades(k) {
   const P = G.P;
-  const full = slotsUsed(P) >= SLOT_MAX;
+  const full = slotsUsed(P) >= slotMax(P);
   const pool = UPGRADES.filter(u => (P.taken[u.id] || 0) < u.max && P.level >= (u.minLv || 0) && (!u.req || u.req(P)) &&
     (!isSpecial(u.id) || P.taken[u.id] || !full));
   // 同类优先：已经学过的类别更容易刷出来
   const tagCount = {};
   for (const id in P.taken) if (TAG_OF[id]) tagCount[TAG_OF[id]] = (tagCount[TAG_OF[id]] || 0) + 1;
   if (G.strain) tagCount[G.strain.tag] = (tagCount[G.strain.tag] || 0) + 1;
-  const weight = u => TAG_OF[u.id] ? 1 + 1.2 * (tagCount[TAG_OF[u.id]] || 0) : 1.4;
+  const weight = u => TAG_OF[u.id] ? 1 + 1.2 * (tagCount[TAG_OF[u.id]] || 0) + 0.8 * (P.tagLuck[TAG_OF[u.id]] || 0) : 1.4;
   const out = [];
   while (out.length < k && pool.length) {
     let sum = 0;
@@ -678,6 +690,13 @@ export function pickUpgrades(k) {
     let r = R() * sum, i = 0;
     for (; i < pool.length - 1; i++) { r -= weight(pool[i]); if (r <= 0) break; }
     out.push(pool.splice(i, 1)[0]);
+  }
+  // 前三次升级：还没有攻击手段时，保证至少有一个攻击技能可选，否则扛不住第一波虫潮
+  G.offerN = (G.offerN || 0) + 1;
+  const ATTACK = ['bind', 'poison'];
+  if (G.offerN <= 3 && !P.bind && !P.poison && !out.some(u => ATTACK.includes(u.id))) {
+    const cand = UPGRADES.filter(u => ATTACK.includes(u.id) && (P.taken[u.id] || 0) < u.max);
+    if (cand.length) out[Math.max(0, Math.min(out.length, k) - 1)] = cand[Math.floor(R() * cand.length)];
   }
   return out;
 }
@@ -852,7 +871,9 @@ function killMonster(m) {
   m.dead = true;
   G.P.kills++;
   burst(m.x, m.y, '#e0c0ff', 14);
-  S.foods.push({ type: 'corpse', spr: m.type + '_dead', name: mt.name + '尸体', x: m.x, y: m.y, nut: mt.nut, max: mt.nut, rate: 1.2, r: 0.6, anchor: -1, seen: true, sparkT: 0 });
+  hooks.sfx('kill');
+  const nut = mt.nut * G.P.corpseMul;
+  S.foods.push({ type: 'corpse', spr: m.type + '_dead', name: mt.name + '尸体', x: m.x, y: m.y, nut, max: nut, rate: 1.2, r: 0.6, anchor: -1, seen: true, sparkT: 0 });
   if (mt.boss) { hooks.toast('森林守卫倒下了！整片森林都在你的菌丝之下。', 5); G.bossDown = true; }
   else if (G.P.cordyceps) {
     if (plantOutpost(m.x, m.y)) {
@@ -873,14 +894,14 @@ function updateMonster(m, dt) {
       if (plantOutpost(m.x, m.y)) { reveal(m.x, m.y, 4); S.lightDirty = true; hooks.toast('孢子从' + mt.name + '身上落下，长出了分株'); }
     }
   }
-  if (m.poisonT > 0) { m.poisonT -= dt; damageMon(m, 2.5 * P.poison * dt); if (m.dead) return; }
+  if (m.poisonT > 0) { m.poisonT -= dt; damageMon(m, 2.5 * P.poison * P.poisonMul * dt); if (m.dead) return; }
   if (m.stun > 0) { m.stun -= dt; return; }
   m.bindCheck -= dt;
   if (m.bindCheck <= 0) { m.bindCheck = 0.25; checkBind(m); }
   let spMul = 1;
   m.held = false;
   if (m.bound) {
-    const d = m.power * 4 * dt;
+    const d = m.power * 4 * P.bindMul * dt;
     damageMon(m, d);
     gainExp(d * 0.6); heal(d * 0.4);
     if (m.dead) return;
@@ -975,7 +996,7 @@ function updateMonster(m, dt) {
     case 'chew': {
       if (!live(m.target)) { retarget(m); break; }
       m.chewT += dt;
-      const need = mt.chew * (m.target.grade === 2 ? 3 : 1);
+      const need = mt.chew * (m.target.grade === 2 ? 3 : 1) * P.chewMul;
       if (m.chewT >= need) {
         const next = S.nodes[m.target.parent];
         killNode(m.target, true);
@@ -1014,6 +1035,7 @@ export function useSmoke() {
     S.parts.push({ x: core.x, y: core.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1.2, max: 1.2, col: R() < 0.5 ? '#b48cff' : '#e2d0ff', size: 2 });
   }
   hooks.toast('孢子云！附近的生物暂时迷失了方向');
+  hooks.sfx('smoke');
 }
 
 // ---------- 主循环 ----------
@@ -1034,8 +1056,8 @@ export function update(dt) {
   heal(P.regen * dt);
   // 土壤养分：一直有，但经验随等级递减，只够保命，升级还得靠外出觅食
   // 每格菌毯都算作根系，养分随面积增加
-  heal(SOIL_HEAL * (P.soilHeal || 1) * (S.soil + S.matCount * 0.02) * dt);
-  gainExp(SOIL_EXP * (S.soil + S.matCount * 0.03) / P.level * dt);
+  heal(SOIL_HEAL * P.soilMul * (P.soilHeal || 1) * (S.soil + S.matCount * 0.02) * dt);
+  gainExp(SOIL_EXP * P.soilMul * (S.soil + S.matCount * 0.03) / P.level * dt);
 
   if (P.invulT > 0) P.invulT -= dt;
   updateWaves();
@@ -1044,13 +1066,13 @@ export function update(dt) {
   else { S.rainT -= dt; if (S.rainT <= 0) { S.rain = 22; hooks.toast('下雨了：菌丝长得更快，雨声也掩护了你', 3); } }
   if (P.fruit) {
     S.fruitT -= dt * (S.rain > 0 ? 2.5 : 1);
-    if (S.fruitT <= 0) { S.fruitT = 30 / P.fruit; sproutFruit(); }
+    if (S.fruitT <= 0) { S.fruitT = 30 / P.fruit * P.fruitMul; sproutFruit(); }
   }
   if (P.ring) { S.ringT -= dt; if (S.ringT <= 0) { S.ringT = 30; fairyRing(); } }
   if (P.dikaryon) { S.dikaT -= dt; if (S.dikaT <= 0) { S.dikaT = 1; S.dika = countDikaryon(); } }
   if (S.sporeT > 0) S.sporeT -= dt;
   // 菌根共生：每连上一棵树持续获得养分
-  if (P.myco && S.trees) { gainExp(0.1 * P.myco * S.trees * dt); heal(0.08 * P.myco * S.trees * dt); }
+  if (P.myco && S.trees) { gainExp(0.1 * P.myco * P.mycoMul * S.trees * dt); heal(0.08 * P.myco * P.mycoMul * S.trees * dt); }
   // 狐火：不时引来附近的小型生物
   if (P.foxfire) {
     S.lureT -= dt;
@@ -1134,8 +1156,8 @@ export function setupCanvas(c) {
   attachInput();
 }
 
-function resize() {
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
+export function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, settings.hiRes ? 2 : 1);
   vw = window.innerWidth; vh = window.innerHeight;
   canvas.width = Math.floor(vw * dpr); canvas.height = Math.floor(vh * dpr);
   canvas.style.width = vw + 'px'; canvas.style.height = vh + 'px';
@@ -1496,7 +1518,7 @@ export function focusCore() {
 }
 
 export function sporeCost() { return G.P.sporeCheap ? 6 : 12; }
-export function sporeCd() { return G.P.sporeCheap ? 20 : 40; }
+export function sporeCd() { return (G.P.sporeCheap ? 20 : 40) * G.P.sporeCdMul; }
 export function sporeRange() { return G.P.sporeRange; }
 export function sporeLeft() { return G && G.S ? Math.max(0, G.S.sporeT) : 0; }
 
@@ -1514,6 +1536,7 @@ function shootSpore(x, y) {
   for (let i = 0; i < 12; i++) S.parts.push({ x: n.x + (x - n.x) * i / 12, y: n.y + (y - n.y) * i / 12 - Math.sin(i / 12 * Math.PI) * 2, vx: 0, vy: 0, life: 0.6 + i * 0.03, max: 1, col: '#f0abfc', size: 2 });
   plantOutpost(x, y);
   hooks.toast('孢子落地，长出了一个分株小蘑菇');
+  hooks.sfx('spore');
 }
 
 export function smokeLeft() { return G && G.S ? Math.max(0, G.S.smokeT) : 0; }
