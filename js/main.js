@@ -237,7 +237,7 @@ function updateHud(dt) {
   const n = Math.min(G.split, P.maxSplit);
   const cost = P.cost * (grade === 2 ? 2 : 1) * n;
   $('stats').textContent = `土壤${game.soilLabel(S.soil)} · 分裂 -${Math.round(cost * 10) / 10} 生命 · 长度 ${P.reach} 格 · 隐蔽 ${Math.round(P.stealth * 100)}%` +
-    (P.bind ? ` · 缠绕 ${P.bind}` : '') + (P.precise ? ' · 精准' : ' · 只能定方向');
+    (P.bind ? ` · 缠绕 ${P.bind}` : '') + (P.mat ? ` · 菌毯 ${S.matCount} 格` : '') + (P.precise ? ' · 精准' : ' · 只能定方向');
   const cd = game.smokeLeft();
   $('smokeCd').style.height = (cd > 0 ? cd / P.smokeCd * 100 : 0) + '%';
   show('splitBtn', P.maxSplit > 1);

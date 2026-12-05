@@ -8,7 +8,7 @@ export let G = null;
 
 let R = Math.random;
 let canvas, ctx, dpr = 1, vw = 0, vh = 0;
-let fogCanvas, fogCtx, fogImg;
+let fogCanvas, fogCtx, fogImg, matCanvas, matCtx, matImg;
 
 export const SOIL_EXP = 0.3, SOIL_HEAL = 0.3;
 
@@ -51,6 +51,9 @@ export const UPGRADES = [
   { id: 'bind', name: '捕食菌丝', desc: '菌丝缠住踩上来的活物并慢慢吸干（缠绕力 +1）', max: 5, minLv: 4, apply: P => { P.bind += 1; } },
   { id: 'split', name: '多重分裂', desc: '一次能放出的菌丝 +1 根（放之前可选根数）', max: 2, minLv: 5, req: P => P.precise, apply: P => { P.maxSplit += 1; } },
   { id: 'cord', name: '菌索', desc: '解锁粗壮菌索：消耗翻倍，很难被啃断，缠绕力额外 +1', max: 1, minLv: 6, apply: P => { P.cordUnlocked = true; } },
+  { id: 'mat', name: '菌毯', desc: '菌丝覆盖的地面会慢慢织成菌毯：加土壤养分、加速吸收、拖慢怪物。但怪物一踩上就会发现你', max: 1, minLv: 5, apply: P => { P.mat = true; } },
+  { id: 'matSpread', name: '菌毯蔓延', desc: '菌毯铺开速度 +50%', max: 2, minLv: 5, req: P => P.mat, apply: P => { P.matRate *= 1.5; } },
+  { id: 'matRot', name: '腐蚀菌毯', desc: '站在菌毯上的生物每秒掉 3 点血，并转化为你的经验', max: 3, minLv: 6, req: P => P.mat, apply: P => { P.matDot += 3; } },
   { id: 'smoke', name: '浓烟孢子', desc: '孢子烟雾冷却 -20%，范围 +2', max: 3, apply: P => { P.smokeCd *= 0.8; P.smokeR += 2; } },
 ];
 
@@ -76,6 +79,7 @@ export function newRun() {
     precise: false, maxSplit: 1, cordUnlocked: false,
     dew: false, shield: false, shieldT: 0,
     level: 1, exp: 0, kills: 0, taken: {}, skills: [],
+    mat: false, matRate: 0.35, matDot: 0,
   };
   P.hp = P.maxHp;
   G = { P, stage: 0, totalTime: 0, pendingLv: 0, modal: false, paused: false, over: false, S: null, split: 1, grade: 1, win: false };
@@ -100,12 +104,17 @@ export function startStage(i) {
     lightDirty: true, fogDirty: true,
     foodT: 0, antT: 0, bi: 0, si: 0, bossOut: false, smokeT: 0,
     aim: null, sel: -1, chewMsgT: 0,
+    mat: new Float32Array(W * H), matCount: 0, matT: 0,
   };
   G.S = S;
   fogCanvas = document.createElement('canvas');
   fogCanvas.width = W; fogCanvas.height = H;
   fogCtx = fogCanvas.getContext('2d');
   fogImg = fogCtx.createImageData(W, H);
+  matCanvas = document.createElement('canvas');
+  matCanvas.width = W; matCanvas.height = H;
+  matCtx = matCanvas.getContext('2d');
+  matImg = matCtx.createImageData(W, H);
   for (let k = 0; k < cfg.food; k++) spawnFood(true);
   // 每个落点附近至少有两处食物，选点只在“多与险”之间取舍
   for (const st of S.sites) {
@@ -373,7 +382,7 @@ function absorbFood(dt) {
       if (n) f.anchor = n.i;
     }
     if (f.anchor < 0) continue;
-    const amt = Math.min(f.nut, P.absorb * f.rate * dt);
+    const amt = Math.min(f.nut, P.absorb * f.rate * (onMat(f.x, f.y) ? 1.5 : 1) * dt);
     f.nut -= amt;
     gainExp(amt);
     heal(amt * 0.5);
@@ -533,9 +542,52 @@ function checkBind(m) {
   m.bound = false; m.power = 0;
   if (P.bind <= 0) return;
   const n = nearestNode(m.x, m.y, 0.6);
-  if (!n || n.i === 0) return;
-  m.bound = true;
-  m.power = P.bind + (n.grade === 2 ? 1 : 0);
+  if (n && n.i !== 0) { m.bound = true; m.power = P.bind + (n.grade === 2 ? 1 : 0); }
+  else if (onMat(m.x, m.y)) { m.bound = true; m.power = P.bind; }
+}
+
+// ---------- 菌毯 ----------
+function onMat(x, y) {
+  const S = G.S;
+  if (!S.mat) return false;
+  const tx = Math.floor(x), ty = Math.floor(y);
+  return inMap(tx, ty) && S.mat[ty * W + tx] >= 1;
+}
+
+// 菌毯从本体向外一格格铺开，只铺在菌丝附近；失去菌丝支撑会慢慢退化
+function updateMat(dt) {
+  const S = G.S, P = G.P;
+  if (!P.mat) return;
+  S.matT += dt;
+  if (S.matT < 0.25) return;
+  const step = S.matT;
+  S.matT = 0;
+  const core = S.nodes[0];
+  const ci = Math.floor(core.y) * W + Math.floor(core.x);
+  S.mat[ci] = 1;
+  const M = S.mat;
+  const full = k => M[k] >= 1;
+  let count = 0;
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const k = y * W + x;
+    if (k === ci) { count++; continue; }
+    if (blocked(S.map[k])) continue;
+    const v = M[k];
+    const nb = full(k - 1) || full(k + 1) || full(k - W) || full(k + W);
+    if (v <= 0 && !nb) continue;
+    const support = !!nearestNode(x + 0.5, y + 0.5, 1.3);
+    if (support && nb) M[k] = Math.min(1, v + P.matRate * step);
+    else if (!support) M[k] = Math.max(0, v - 0.12 * step);
+    if (M[k] >= 1) count++;
+  }
+  for (const m of [20, 50, 100, 200]) if (S.matCount < m && count >= m) hooks.toast('菌毯已覆盖 ' + m + ' 格');
+  S.matCount = count;
+  const d = matImg.data;
+  for (let k = 0; k < W * H; k++) {
+    d[k * 4] = 222; d[k * 4 + 1] = 240; d[k * 4 + 2] = 214;
+    d[k * 4 + 3] = M[k] >= 1 ? 95 : M[k] * 55;
+  }
+  matCtx.putImageData(matImg, 0, 0);
 }
 
 function damageMon(m, d) {
@@ -570,6 +622,15 @@ function updateMonster(m, dt) {
     if (R() < dt * 6) S.parts.push({ x: m.x + (R() - 0.5) * 0.5, y: m.y, vx: 0, vy: -0.5, life: 0.6, max: 0.6, col: '#c79bff', size: 1 });
     if (m.power >= mt.tier) { m.held = true; return; }
     spMul = Math.max(0.25, 1 - m.power / mt.tier * 0.7);
+  }
+  if (onMat(m.x, m.y)) {
+    spMul *= 0.75;
+    if (P.matDot) { const d = P.matDot * dt; damageMon(m, d); gainExp(d * 0.5); if (m.dead) return; }
+    // 踩上菌毯立刻察觉
+    if ((m.state === 'patrol' || m.state === 'return') && !mt.boss) {
+      const n = nearestNode(m.x, m.y, 3);
+      if (n) { m.state = 'alert'; m.alertT = 0.4; m.target = n; }
+    }
   }
   const sp = mt.speed * spMul;
   const core = S.nodes[0];
@@ -685,8 +746,9 @@ export function update(dt) {
   if (P.dew && !P.shield) { P.shieldT -= dt; if (P.shieldT <= 0) { P.shield = true; } }
   heal(P.regen * dt);
   // 土壤养分：一直有，但经验随等级递减，只够保命，升级还得靠外出觅食
-  heal(SOIL_HEAL * S.soil * dt);
-  gainExp(SOIL_EXP * S.soil / P.level * dt);
+  // 每格菌毯都算作根系，养分随面积增加
+  heal(SOIL_HEAL * (S.soil + S.matCount * 0.02) * dt);
+  gainExp(SOIL_EXP * (S.soil + S.matCount * 0.03) / P.level * dt);
 
   growBranches(dt);
   for (const n of S.nodes) if (n.alive && n.wither > 0) {
@@ -694,6 +756,7 @@ export function update(dt) {
     if (n.wither <= 0) { n.alive = false; removeFromGrid(n); S.lightDirty = true; }
   }
   if (S.lightDirty) computeLight();
+  updateMat(dt);
   absorbFood(dt);
 
   const sp = S.cfg.spawn;
@@ -799,6 +862,19 @@ export function render(now) {
 
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
+  if (P.mat && matCanvas && S.matCount) {
+    ctx.globalAlpha = 0.85 + 0.15 * Math.sin(t * 1.5);
+    ctx.drawImage(matCanvas, 0, 0, W * 16, H * 16);
+    ctx.globalAlpha = 1;
+    // 菌毯上的细小光点
+    ctx.fillStyle = 'rgba(200,255,235,0.7)';
+    for (let y = Math.max(0, Math.floor(v0.y)); y < Math.min(H, v1.y + 1); y++) for (let x = Math.max(0, Math.floor(v0.x)); x < Math.min(W, v1.x + 1); x++) {
+      if (S.mat[y * W + x] < 1) continue;
+      const h = (x * 73856093 ^ y * 19349663) >>> 0;
+      if (Math.sin(t * 2 + (h % 100)) < 0.3) continue;
+      ctx.fillRect(x * 16 + (h % 13) + 1, y * 16 + ((h >> 5) % 13) + 1, 1, 1);
+    }
+  }
   const shadow = (x, y, rx) => { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, y, rx, rx * 0.35, 0, 0, Math.PI * 2); ctx.fill(); };
 
   // 食物
