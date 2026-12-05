@@ -77,6 +77,8 @@ export const UPGRADES = [
   { id: 'regen', name: '自愈', desc: '本体每秒回复 0.4 生命', max: 4, apply: P => { P.regen += 0.4; } },
   { id: 'sight', name: '菌丝感知', desc: '视野半径 +1', max: 3, apply: P => { P.sight += 1; } },
   { id: 'stealth', name: '潜伏', desc: '地上的蘑菇更难被发现（隐蔽 +10%）', max: 5, apply: P => { P.stealth = Math.min(0.8, P.stealth + 0.1); } },
+  { id: 'grab', name: '须状菌丝', desc: '菌丝能伸出细须，把更远的食物和战利品扒拉过来（吸收范围 +1 格）', max: 3, apply: P => { P.grab += 1; },
+    bio: '菌丝尖端会朝着养分的方向弯曲生长，主动去“够”食物' },
   { id: 'transport', name: '养分快运', desc: '营养在菌丝里的运输速度 +30%', max: 4, apply: P => { P.transport *= 1.3; } },
   { id: 'nutri', name: '丰收', desc: '每份营养换到的养分 +20%（养分用来种菇）', max: 5, apply: P => { P.nutriMul += 0.2; } },
   { id: 'precise', name: '精准生长', desc: '菌丝停在你松手的位置，不再一路长到底', max: 1, minLv: 3, apply: P => { P.precise = true; } },
@@ -142,7 +144,7 @@ export const UPGRADES = [
 ];
 
 // 构筑：通用强化不占特性槽，其余一局最多 SLOT_MAX 种
-const COMMON = new Set(['hp', 'grow', 'reach', 'cost', 'absorb', 'regen', 'sight', 'stealth', 'transport', 'nutri', 'precise', 'split']);
+const COMMON = new Set(['hp', 'grow', 'reach', 'cost', 'absorb', 'regen', 'sight', 'stealth', 'grab', 'transport', 'nutri', 'precise', 'split']);
 export const SLOT_MAX = 8;
 export const TAGS = { attack: '进攻', defense: '防御', element: '元素', eco: '生态' };
 const TAG_OF = {
@@ -198,7 +200,7 @@ function newP() {
     maxHp: 50 + rank('b_hp') * 6, hp: 0, level: 1, exp: 0, kills: 0, nutri: 30,
     cost: 6 - rank('b_cost') * 0.25, grow: 1.5 * (1 + rank('b_grow') * 0.04), reach: 5 + rank('b_reach') * 0.25,
     sight: 2.5 + rank('s_sight') * 0.1, absorb: 2.6 * (1 + rank('b_absorb') * 0.04), stealth: 0,
-    regen: rank('c_regen') * 0.1, armor: 0, transport: 3, nutriMul: 1,
+    regen: rank('c_regen') * 0.1, armor: 0, transport: 3, nutriMul: 1, grab: 1,
     precise: false, maxSplit: 1, taken: {}, skills: [],
     towers: { receiver: true }, act: {}, el: { ice: 0, fire: 0, poison: 0, thunder: 0, light: 0, dark: 0 },
     dmgMul: 1, spdMul: 1, rangeAdd: 0, towerHpMul: 1 + rank('s_tough') * 0.08, costMul: 1 - rank('p_spore') * 0.05, bindLv: 0,
@@ -553,7 +555,8 @@ function absorbFood(dt) {
   for (const f of S.foods) {
     if (f.anchor < 0 || !live(S.nodes[f.anchor])) {
       f.anchor = -1;
-      const n = nearestNode(f.x, f.y, f.r + 0.4);
+      // 吸收范围：食物本身大小 + 菌丝细须能够到的距离
+      const n = nearestNode(f.x, f.y, f.r + 0.4 + (P.grab ?? 1));
       if (n) f.anchor = n.i;
     }
     if (f.anchor < 0) continue;
@@ -1527,7 +1530,16 @@ export function render(now) {
     shadow(f.x * 16, f.y * 16 + h * 0.3, w * 0.45);
     ctx.globalAlpha = 0.4 + 0.6 * (f.nut / f.max);
     ctx.drawImage(img, f.x * 16 - w / 2, f.y * 16 - h * 0.6, w, h);
-    if (f.anchor >= 0) { ctx.fillStyle = 'rgba(150,255,140,' + (0.15 + 0.1 * Math.sin(t * 5 + f.x)) + ')'; ctx.fillRect(f.x * 16 - w / 2, f.y * 16 - h * 0.6, w, h); }
+    if (f.anchor >= 0) {
+      ctx.fillStyle = 'rgba(150,255,140,' + (0.15 + 0.1 * Math.sin(t * 5 + f.x)) + ')'; ctx.fillRect(f.x * 16 - w / 2, f.y * 16 - h * 0.6, w, h);
+      const n = S.nodes[f.anchor];
+      if (n && Math.hypot(n.x - f.x, n.y - f.y) > 0.5) {
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = 'rgba(190,242,100,' + (0.45 + 0.2 * Math.sin(t * 6 + f.x)) + ')'; ctx.lineWidth = 0.9;
+        const mx = (n.x + f.x) * 8 + Math.sin(t * 2 + f.y) * 4, my = (n.y + f.y) * 8 + Math.cos(t * 2 + f.x) * 4;
+        ctx.beginPath(); ctx.moveTo(n.x * 16, n.y * 16); ctx.quadraticCurveTo(mx, my, f.x * 16, f.y * 16); ctx.stroke();
+      }
+    }
     ctx.globalAlpha = 1;
   }
 
