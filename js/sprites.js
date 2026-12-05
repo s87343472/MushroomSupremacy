@@ -1,4 +1,5 @@
 // 图片素材加载。素材由 tools/build_assets.py 生成
+import { buildArt } from './art.js';
 export const IMG = {};
 export const ANIM = {};
 
@@ -78,19 +79,6 @@ export async function loadAssets(onProgress) {
   IMG.beetleKing_dead = IMG.beetle_dead;
   IMG.slugKing_dead = IMG.slug_dead;
   IMG.bigLog = IMG.rotting_plant;
-  // 地上菇：把蘑菇盖染成不同颜色
-  const cap = (src, rgb) => tint(src, (r, g, b) => {
-    if (r > 110 && b > 110 && g < 120) { const l = (r + b) / 510 * 1.25; return [rgb[0] * l, rgb[1] * l, rgb[2] * l]; }
-    return [r, g, b];
-  });
-  IMG.sh_receiver = IMG.mushroom_player;
-  IMG.sh_shooter = cap(IMG.mushroom_player, [255, 140, 40]);
-  IMG.sh_fog = cap(IMG.mushroom_player, [110, 220, 80]);
-  IMG.sh_halluc = cap(IMG.mushroom_player, [150, 90, 255]);
-  IMG.sh_bind = cap(IMG.mushroom_player, [170, 115, 60]);
-  IMG.sh_glow = cap(IMG.mushroom_player, [150, 245, 255]);
-  IMG.sh_trap = cap(IMG.mushroom_player, [140, 125, 110]);
-  IMG.sh_decoy = cap(IMG.mushroom_player, [235, 235, 235]);
   // 火甲虫：11 关起出现，会烧断菌丝
   ANIM.burner_anim = { ...ANIM.beetle_anim, img: tint(IMG.beetle_anim, (r, g, b) => [g * 1.2 + 50, g * 0.45, 15]) };
   IMG.burner_dead = deadVersion(tint(IMG.beetle, (r, g, b) => [g * 1.2 + 50, g * 0.45, 15]));
@@ -104,5 +92,14 @@ export async function loadAssets(onProgress) {
   IMG.thunder_dead = deadVersion(tint(IMG.beetle, th));
   IMG.acid_dead = deadVersion(tint(IMG.slime, ac));
   IMG.slasher_dead = deadVersion(tint(IMG.imp, sl));
+  // Boss：蕈甲女王（紫金）、腐沼之王（墨绿）
+  const qn = (r, g, b) => [g * 0.85 + 70, g * 0.5 + 25, b * 0.8 + 70];
+  const sw = (r, g, b) => [g * 0.28 + 25, g * 0.5 + 20, g * 0.22 + 20];
+  ANIM.queen_anim = { ...ANIM.beetle_anim, img: tint(IMG.beetle_anim, qn) };
+  ANIM.swamp_anim = { ...ANIM.slime_anim, img: tint(IMG.slime_anim, sw) };
+  IMG.queen_dead = deadVersion(tint(IMG.beetle, qn));
+  IMG.swamp_dead = deadVersion(tint(IMG.slime, sw));
+  // 代码绘制的地上菇和 Boss 王冠
+  buildArt(IMG);
   try { await document.fonts.load('16px Silkscreen'); } catch (e) { /* 字体加载失败就用系统字体 */ }
 }

@@ -28,7 +28,7 @@ const FOOD = {
   scroll: { name: '古旧卷轴', spr: 'scroll', nut: 16, rate: 1, r: 0.45, skill: ['random', 0.5] },
 };
 const FW = { berry: 13, rotting_plant: 22, beetle_dead: 16, animal_carcass: 22, mana_ore: 15, crystal_shard: 13, potion: 10, scroll: 13,
-  ant_dead: 12, slug_dead: 17, boar_dead: 30, fbeetle_dead: 14, fslug_dead: 17, fbig_dead: 24, beetleKing_dead: 24, slugKing_dead: 28, burner_dead: 16, thunder_dead: 16, acid_dead: 18, slasher_dead: 13, bigLog: 34 };
+  ant_dead: 12, slug_dead: 17, boar_dead: 30, fbeetle_dead: 14, fslug_dead: 17, fbig_dead: 24, beetleKing_dead: 24, slugKing_dead: 28, burner_dead: 16, thunder_dead: 16, acid_dead: 18, slasher_dead: 13, queen_dead: 30, swamp_dead: 34, bigLog: 34 };
 
 // ---------- 怪物 ----------
 // seeker：主动搜寻地上的蘑菇；burn：走过的地方会烧断菌丝（11 关起）
@@ -45,19 +45,22 @@ const MT = {
   burner: { name: '火甲虫', anim: 'burner_anim', size: 16, hp: 30, speed: 1.3, tier: 2, sense: 99, notice: 1, bite: 5, biteCd: 1, nut: 40, seeker: true, burn: true },
   beetleKing: { name: '甲虫王', anim: 'beetle_anim', size: 27, hp: 160, speed: 1.05, tier: 3, sense: 99, notice: 1, bite: 10, biteCd: 1.1, nut: 160, seeker: true, elite: true },
   slugKing: { name: '史莱姆王', anim: 'slime_anim', size: 31, hp: 240, speed: 0.7, tier: 4, sense: 99, notice: 1, bite: 14, biteCd: 1.3, nut: 220, seeker: true, elite: true },
-  boar: { name: '森林守卫', img: 'forest_guardian', size: 32, hp: 300, speed: 1.1, tier: 5, sense: 99, notice: 1, bite: 14, biteCd: 1.2, nut: 260, boss: true },
+  // Boss：第 5 关蕈甲女王（召唤虫群）、第 10 关腐沼之王（酸液 + 分裂）、第 15 关森林守卫（震地麻痹地上菇）
+  queen: { name: '蕈甲女王', anim: 'queen_anim', size: 34, hp: 300, speed: 1.0, tier: 5, sense: 99, notice: 1, bite: 12, biteCd: 1.1, nut: 260, boss: true, crown: 'crown', skill: 'summon' },
+  swamp: { name: '腐沼之王', anim: 'swamp_anim', size: 40, hp: 420, speed: 0.6, tier: 5, sense: 99, notice: 1, bite: 16, biteCd: 1.3, nut: 320, boss: true, crown: 'crown_slime', skill: 'swamp' },
+  boar: { name: '森林守卫', img: 'forest_guardian', size: 40, hp: 520, speed: 1.0, tier: 5, sense: 99, notice: 1, bite: 18, biteCd: 1.2, nut: 400, boss: true, crown: 'crown', skill: 'quake' },
 };
 
 // ---------- 地上菇 ----------
 export const TT = {
-  receiver: { name: '小蘑菇', cost: 12, hp: 25, size: 12, desc: '营养中转站：附近的营养送到这里就算数' },
-  shooter: { name: '孢子射手', cost: 30, hp: 30, size: 14, range: 4, dmg: 5, cd: 0.9, desc: '向最近的敌人喷射孢子' },
-  fog: { name: '毒雾菇', cost: 40, hp: 35, size: 14, range: 2.5, dps: 3, cd: 2, desc: '周期性放出毒雾，周围敌人持续掉血' },
-  halluc: { name: '致幻菇', cost: 45, hp: 30, size: 14, range: 3, cd: 7, desc: '喷出致幻孢子，周围敌人迷失方向乱走' },
-  bind: { name: '缠绕菇', cost: 40, hp: 40, size: 14, range: 2.2, dps: 3, desc: '伸出菌索缠住附近的敌人，越缠越虚' },
-  glow: { name: '光菇', cost: 45, hp: 140, size: 18, armor: 0.3, taunt: 5, desc: '血厚皮硬，会发光，把附近的敌人都吸引过来' },
-  trap: { name: '陷阱菇', cost: 30, hp: 20, size: 10, trigger: 1.1, dmg: 30, aoe: 1.6, rearm: 12, desc: '藏起来不会被攻击，敌人靠近就炸开' },
-  decoy: { name: '替身菇', cost: 0, hp: 60, size: 16, taunt: 7, desc: '' },
+  receiver: { name: '小蘑菇', cost: 12, hp: 25, size: 16, desc: '营养中转站：附近的营养送到这里就算数' },
+  shooter: { name: '孢子射手', cost: 30, hp: 30, size: 20, range: 4, dmg: 5, cd: 0.9, desc: '向最近的敌人喷射孢子' },
+  fog: { name: '毒雾菇', cost: 40, hp: 35, size: 20, range: 2.5, dps: 3, cd: 2, desc: '周期性放出毒雾，周围敌人持续掉血' },
+  halluc: { name: '致幻菇', cost: 45, hp: 30, size: 21, range: 3, cd: 7, desc: '喷出致幻孢子，周围敌人迷失方向乱走' },
+  bind: { name: '缠绕菇', cost: 40, hp: 40, size: 21, range: 2.2, dps: 3, desc: '伸出菌索缠住附近的敌人，越缠越虚' },
+  glow: { name: '光菇', cost: 45, hp: 140, size: 25, armor: 0.3, taunt: 5, desc: '血厚皮硬，会发光，把附近的敌人都吸引过来' },
+  trap: { name: '陷阱菇', cost: 30, hp: 20, size: 18, trigger: 1.1, dmg: 30, aoe: 1.6, rearm: 12, desc: '藏起来不会被攻击，敌人靠近就炸开' },
+  decoy: { name: '替身菇', cost: 0, hp: 60, size: 21, taunt: 7, desc: '' },
 };
 const ATTACK_T = ['shooter', 'fog', 'halluc', 'bind'];
 
@@ -245,7 +248,7 @@ export function startStage(i) {
   const w = generate(seed, cfg, 4 + rank('b_sites'));
   R = rng(seed ^ 0x9e3779b9);
   const S = {
-    cfg, map: w.map, loops: w.loops, sites: w.sites, terrain: paintTerrain(w.map, seed, w.loops),
+    cfg, map: w.map, loops: w.loops, sites: w.sites, terrain: paintTerrain(w.map, seed, w.loops, cfg.id),
     phase: 'site', time: 0,
     explored: new Uint8Array(W * H), lit: new Uint8Array(W * H), pathDist: pathDistance(w.map),
     nodes: [], grid: Array.from({ length: W * H }, () => []), branches: [], packets: [],
@@ -350,6 +353,8 @@ export function rootAt(i) {
   G.zoom = defaultZoom();
   S.lightDirty = true;
 }
+
+export function bossInfo() { const b = G && G.S && G.S.boss; return b && !b.dead ? { name: MT[b.type].name, frac: Math.max(0, b.hp / b.maxHp) } : null; }
 
 export function quitRun() { if (G) { G.forceEnd = true; G.paused = false; G.modal = false; } }
 
@@ -513,7 +518,7 @@ function updateFog() {
   const S = G.S, d = fogImg.data;
   for (let k = 0; k < W * H; k++) {
     d[k * 4] = 5; d[k * 4 + 1] = 7; d[k * 4 + 2] = 12;
-    d[k * 4 + 3] = S.lit[k] ? 0 : S.explored[k] ? 125 : 250;
+    d[k * 4 + 3] = S.lit[k] ? 0 : S.explored[k] ? (S.cfg.id === 'deep' ? 160 : 125) : 250;
   }
   fogCtx.putImageData(fogImg, 0, 0);
 }
@@ -933,7 +938,7 @@ function killMonster(m) {
   burst(m.x, m.y, '#e0c0ff', 14);
   hooks.sfx('kill');
   if (mt.elite) hooks.toast(mt.name + '倒下了！它的尸体吃掉后必定获得一项特殊能力', 4);
-  if (mt.boss) { hooks.toast(mt.name + '倒下了！', 4); G.bossDown = true; }
+  if (mt.boss) { hooks.toast(mt.name + '倒下了！吃掉它的尸体必定获得一项特殊能力', 5); G.bossDown = true; S.boss = null; }
   if (m.march) return;
   S.foods.push({ type: 'corpse', skill: mt.elite || mt.boss ? ['random', 1] : null, spr: m.type + '_dead', name: mt.name + '尸体', x: m.x, y: m.y, nut: mt.nut, max: mt.nut, rate: 1.2, r: 0.6, anchor: -1, seen: true, sparkT: 0, buf: 0 });
   if (G.P.cordyceps && !mt.boss) {
@@ -1009,6 +1014,33 @@ function updateMonster(m, dt) {
   if (m.confT > 0) { m.confT -= dt; m.path = null; m.wait = 0; m.dash = null; wander(m, sp, dt); return; }
 
   if (mt.boss) {
+    m.skillT = (m.skillT ?? 6) - dt;
+    if (mt.skill === 'summon' && m.skillT <= 0) {
+      m.skillT = 9;
+      for (let i = 0; i < 3; i++) {
+        const c = spawnMonster('fbeetle');
+        if (c) { c.x = m.x + (R() - 0.5) * 2; c.y = m.y + (R() - 0.5) * 2; }
+      }
+      burst(m.x, m.y, '#d8b4fe', 14);
+    }
+    if (mt.skill === 'swamp') {
+      const k = Math.floor(m.y) * W + Math.floor(m.x);
+      for (const kk of [k, k + 1, k - 1, k + W, k - W]) if (kk >= 0 && kk < W * H && !blocked(S.map[kk])) { if (S.acid[kk] < 9) { S.acid[kk] = 10; S.acidTiles.add(kk); } }
+      const frac = m.hp / m.maxHp;
+      m.splits = m.splits || 0;
+      if ((frac < 0.66 && m.splits < 1) || (frac < 0.33 && m.splits < 2)) {
+        m.splits++;
+        for (let i = 0; i < 3; i++) { const c = spawnMonster('fslug'); if (c) { c.x = m.x + (R() - 0.5) * 2; c.y = m.y + (R() - 0.5) * 2; } }
+        hooks.toast(mt.name + '分裂了！', 2.5);
+      }
+    }
+    if (mt.skill === 'quake' && m.skillT <= 0) {
+      m.skillT = 10;
+      for (const s of S.shrooms) if (s.alive && Math.hypot(s.x - m.x, s.y - m.y) < 4) { s.stunT = 2.5; damageStruct(s, 10, m); }
+      S.quakes = S.quakes || [];
+      S.quakes.push({ x: m.x, y: m.y, t: 0.6 });
+      hooks.buzz(120); hooks.sfx('wave');
+    }
     m.repath -= dt;
     const tgt = targetable(m.target) ? m.target : pickTarget(m, 999);
     m.target = tgt;
@@ -1212,9 +1244,11 @@ function runEvent(e) {
   else if (e.type === 'boss') {
     if (!S.bossOut) {
       S.bossOut = true;
-      const m = spawnMonster('boar');
-      if (m) { const k = 0.5 + S.cfg.n / 15; m.hp *= k; m.maxHp *= k; }
-      hooks.toast('森林守卫来了！它会直奔你的本体，打倒它有丰厚奖励', 5);
+      const kind = S.cfg.n <= 5 ? 'queen' : S.cfg.n <= 10 ? 'swamp' : 'boar';
+      const m = spawnMonster(kind);
+      if (m) S.boss = m;
+      const tip = { queen: '会不断召唤蕈甲', swamp: '走过的地方留下酸液，血量降低时会分裂出噬菌蛞蝓', boar: '每隔一阵震地，让附近的地上菇麻痹' }[kind];
+      hooks.toast('Boss 来了：' + MT[kind].name + '！' + tip + '。打倒它有丰厚奖励', 6);
     }
   }
 }
@@ -1577,6 +1611,11 @@ export function render(now) {
     if (mt.anim) { const A = ANIM[mt.anim]; img = A.img; sw = A.w; sh = A.h; sx = (moving ? Math.floor(m.anim * 10) % A.frames : 0) * A.w; }
     else { img = IMG[mt.img]; sw = img.width; sh = img.height; }
     const dw = mt.size, dh = dw * sh / sw;
+    if (mt.boss) {
+      const g2 = ctx.createRadialGradient(m.x * 16, m.y * 16, 2, m.x * 16, m.y * 16, dw * 0.9);
+      g2.addColorStop(0, 'rgba(239,68,68,' + (0.28 + 0.1 * Math.sin(t * 4)) + ')'); g2.addColorStop(1, 'rgba(239,68,68,0)');
+      ctx.fillStyle = g2; ctx.fillRect(m.x * 16 - dw, m.y * 16 - dw, dw * 2, dw * 2);
+    }
     shadow(m.x * 16, m.y * 16 + 2, dw * 0.38);
     ctx.save();
     ctx.translate(m.x * 16, m.y * 16 + 3);
@@ -1584,6 +1623,7 @@ export function render(now) {
     if (m.rootT > 0) ctx.translate(Math.sin(t * 40) * 0.6, 0);
     if (!mt.anim && moving) ctx.translate(0, -Math.abs(Math.sin(m.anim * 5)) * 2);
     ctx.drawImage(img, sx, 0, sw, sh, -dw / 2, -dh, dw, dh);
+    if (mt.crown && IMG[mt.crown]) { const cw = dw * 0.55; ctx.drawImage(IMG[mt.crown], -cw / 2 + dw * 0.08, -dh - cw * 0.42, cw, cw); }
     ctx.restore();
     if (m.slowT > 0) { ctx.fillStyle = 'rgba(125,211,252,0.3)'; ctx.beginPath(); ctx.arc(m.x * 16, m.y * 16 - dh / 2, dw / 2, 0, 6.28); ctx.fill(); }
     if (m.burnT > 0 && R() < 0.3) S.parts.push({ x: m.x + (R() - 0.5) * 0.4, y: m.y - 0.3, vx: 0, vy: -0.8, life: 0.4, max: 0.4, col: '#fb923c', size: 1.5 });
@@ -1604,6 +1644,10 @@ export function render(now) {
   // 迷雾
   ctx.drawImage(fogCanvas, 0, 0, W * 16, H * 16);
 
+  if (S.quakes) {
+    for (const q of S.quakes) { q.t -= 1 / 60; ctx.strokeStyle = 'rgba(253,230,138,' + Math.max(0, q.t / 0.6) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(q.x * 16, q.y * 16, (1 - q.t / 0.6) * 4 * 16, 0, 6.28); ctx.stroke(); }
+    S.quakes = S.quakes.filter(q => q.t > 0);
+  }
   for (const mo of S.moles) {
     if (mo.done) continue;
     const k = 1 - mo.t / 2.5;

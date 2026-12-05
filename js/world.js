@@ -21,13 +21,13 @@ export function inMap(x, y) { return x >= 0 && y >= 0 && x < W && y < H; }
 // ---------- 关卡：15 关，三片森林各 5 关，第 5/10/15 关有 Boss ----------
 export const STAGE_COUNT = 15;
 const BIOMES = [
-  { name: '森林边缘', desc: '稀疏的林地，林间小鬼沿着兽径巡逻。',
+  { id: 'edge', name: '森林边缘', desc: '稀疏的林地，林间小鬼沿着兽径巡逻。',
     moss: 10, litter: 6, ponds: 2, trees: 70, rocks: 40, loops: 3, food: 52, foodEvery: 6,
     foodW: { leaves: 5, dew: 2, dbeetle: 2, mouse: 1, crystal: 0.6, log: 1, bird: 0.6, scroll: 0.3 } },
-  { name: '腐木林', desc: '倒木遍地，食物丰富，苔藓史莱姆在暗处游荡。',
+  { id: 'rot', name: '腐木林', desc: '倒木遍地，食物丰富，苔藓史莱姆在暗处游荡。',
     moss: 8, litter: 16, ponds: 1, trees: 110, rocks: 35, loops: 4, food: 60, foodEvery: 5,
     foodW: { log: 4, leaves: 4, dbeetle: 2, mouse: 1.2, crystal: 0.8, dew: 1.2, bird: 0.8, scroll: 0.4 } },
-  { name: '森林深处', desc: '古老的苔藓之地，地下藏着会破坏菌丝的东西。',
+  { id: 'deep', name: '森林深处', desc: '古老的苔藓之地，地下藏着会破坏菌丝的东西。',
     moss: 18, litter: 8, ponds: 3, trees: 150, rocks: 50, loops: 4, food: 62, foodEvery: 5,
     foodW: { leaves: 3, log: 3, dbeetle: 2, mouse: 1.5, bird: 1.2, crystal: 1, dew: 1.2, scroll: 0.5 } },
 ];
@@ -223,7 +223,8 @@ export function findPath(map, sx, sy, tx, ty) {
 }
 
 // 地形贴图：画布按每格 32 像素绘制（2 倍精度），渲染时缩放到每格 16 世界像素
-export function paintTerrain(map, seed, loops) {
+// biome：edge 森林边缘（明亮翠绿）、rot 腐木林（褐色、倒木遍地）、deep 森林深处（幽暗、发光菌和水晶）
+export function paintTerrain(map, seed, loops, biome = 'edge') {
   const R = rng(seed ^ 0x51ed);
   const K = 32;
   const c = document.createElement('canvas');
@@ -236,14 +237,15 @@ export function paintTerrain(map, seed, loops) {
   pat.setTransform(new DOMMatrix().scale(0.6));
   g.fillStyle = pat;
   g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = 'rgba(4,12,8,0.18)';
+  g.fillStyle = { edge: 'rgba(4,12,8,0.18)', rot: 'rgba(70,40,12,0.32)', deep: 'rgba(6,16,42,0.36)' }[biome];
   g.fillRect(0, 0, c.width, c.height);
 
   // 苔藓光晕：只画一次，后面复用
   const mossGlow = document.createElement('canvas');
   mossGlow.width = mossGlow.height = Math.ceil(K * 2.2);
   { const mg = mossGlow.getContext('2d'), c0 = K * 1.1, gr = mg.createRadialGradient(c0, c0, 0, c0, c0, c0);
-    gr.addColorStop(0, 'rgba(130,220,100,0.16)'); gr.addColorStop(1, 'rgba(130,220,100,0)'); mg.fillStyle = gr; mg.fillRect(0, 0, c0 * 2, c0 * 2); }
+    const mc = biome === 'deep' ? '90,200,220' : biome === 'rot' ? '170,190,80' : '130,220,100';
+    gr.addColorStop(0, 'rgba(' + mc + ',0.16)'); gr.addColorStop(1, 'rgba(' + mc + ',0)'); mg.fillStyle = gr; mg.fillRect(0, 0, c0 * 2, c0 * 2); }
 
   const blobAt = (x, y, r, col) => {
     g.fillStyle = col;
@@ -313,6 +315,23 @@ export function paintTerrain(map, seed, loops) {
     if (isW(x - 1, y) && isW(x + 1, y) && isW(x, y - 1) && isW(x, y + 1)) blobAt(x, y, 0.5, 'rgba(40,90,130,0.5)');
     if (R() < 0.5) { g.fillStyle = 'rgba(140,200,240,0.45)'; g.fillRect(x * K + 6 + R() * 14, y * K + 6 + R() * 20, 8, 2); }
   }
+  // 腐木林：满地落叶和野生小蘑菇
+  if (biome === 'rot') {
+    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+      const t = map[y * W + x];
+      if (blocked(t) || t === T.WATER) continue;
+      if (R() < 0.35) for (let i = 0; i < 4; i++) { g.fillStyle = pick(['#9a5a26', '#b8742e', '#7a4420', '#c08a3a']); g.fillRect(x * K + R() * (K - 4), y * K + R() * (K - 4), 4, 3); }
+      if (t !== T.PATH && R() < 0.05) {
+        const px = x * K + 6 + R() * 18, py = y * K + 10 + R() * 14, col = pick(['#b91c1c', '#c2410c', '#a16207']);
+        for (let i = 0; i < 1 + Math.floor(R() * 3); i++) {
+          const ox = px + i * 5, oy = py + (i % 2) * 3;
+          g.fillStyle = '#e7dcc0'; g.fillRect(ox + 1, oy + 2, 2, 4);
+          g.fillStyle = col; g.fillRect(ox - 1, oy, 6, 3);
+          g.fillStyle = '#fde68a'; g.fillRect(ox, oy, 1, 1);
+        }
+      }
+    }
+  }
   // 发光蕨（装饰）
   for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
     const t = map[y * W + x];
@@ -321,17 +340,44 @@ export function paintTerrain(map, seed, loops) {
       g.drawImage(IMG.fern, x * K + R() * (K - w), y * K + K - h, w, h);
     }
   }
+  const glows = [];
   // 障碍物：按行从上到下画，后画的压住前面的
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = map[y * W + x];
     if (t === T.TREE) {
       const edge = x < 2 || y < 2 || x >= W - 2 || y >= H - 2;
-      const img = !edge && R() < 0.2 ? IMG.moss_stump : IMG.dense_bush;
+      const img = !edge && R() < (biome === 'rot' ? 0.45 : 0.2) ? IMG.moss_stump : IMG.dense_bush;
       const w = (edge ? 50 : 44 + R() * 8), h = w * img.height / img.width;
       g.drawImage(img, x * K + K / 2 - w / 2 + (R() - 0.5) * 4, y * K + K - h + 6, w, h);
     } else if (t === T.ROCK) {
-      const w = 34 + R() * 6, h = w * IMG.moss_rock.height / IMG.moss_rock.width;
-      g.drawImage(IMG.moss_rock, x * K + K / 2 - w / 2, y * K + K - h + 3, w, h);
+      // 腐木林的石头多半是倒木，森林深处的多半是水晶
+      const kind = biome === 'rot' && R() < 0.55 ? 'log' : biome === 'deep' && R() < 0.45 ? 'crystal' : 'rock';
+      const img = kind === 'log' ? IMG.rotting_plant : kind === 'crystal' ? IMG.crystal_shard : IMG.moss_rock;
+      const w = kind === 'log' ? 46 + R() * 8 : kind === 'crystal' ? 26 + R() * 6 : 34 + R() * 6, h = w * img.height / img.width;
+      if (kind === 'crystal') glows.push([x * K + K / 2, y * K + K / 2, 'rgba(94,234,212,']);
+      g.drawImage(img, x * K + K / 2 - w / 2, y * K + K - h + 3, w, h);
+    }
+  }
+  // 森林深处：整体压暗，再点上发光的小蘑菇和水晶光
+  if (biome === 'deep') {
+    g.fillStyle = 'rgba(8,14,36,0.14)';
+    g.fillRect(0, 0, c.width, c.height);
+    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+      const t = map[y * W + x];
+      if (blocked(t) || t === T.PATH || R() > 0.05) continue;
+      const px = x * K + 6 + R() * 18, py = y * K + 10 + R() * 14, col = pick(['#67e8f9', '#a78bfa', '#5eead4']);
+      glows.push([px + 4, py + 2, col === '#a78bfa' ? 'rgba(167,139,250,' : 'rgba(103,232,249,']);
+      for (let i = 0; i < 1 + Math.floor(R() * 3); i++) {
+        const ox = px + i * 5, oy = py + (i % 2) * 3;
+        g.fillStyle = '#c7d2fe'; g.fillRect(ox + 1, oy + 2, 2, 4);
+        g.fillStyle = col; g.fillRect(ox - 1, oy, 6, 3);
+        g.fillStyle = '#ffffff'; g.fillRect(ox, oy, 1, 1);
+      }
+    }
+    for (const [x, y, rgb] of glows) {
+      const gr = g.createRadialGradient(x, y, 1, x, y, 22);
+      gr.addColorStop(0, rgb + '0.35)'); gr.addColorStop(1, rgb + '0)');
+      g.fillStyle = gr; g.fillRect(x - 22, y - 22, 44, 44);
     }
   }
   return c;

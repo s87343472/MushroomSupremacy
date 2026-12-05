@@ -415,6 +415,9 @@ function updateHud(dt) {
     (P.mat ? ` · 菌毯 ${S.matCount}` : '') + (P.myco ? ` · 共生树 ${S.trees}` : '') + (P.precise ? ' · 精准' : ' · 只能定方向');
   show('splitBtn', P.maxSplit > 1);
   $('splitBtn').textContent = `×${n} 根`;
+  const bi = game.bossInfo();
+  show('bossRow', !!bi);
+  if (bi) { $('bossName').textContent = bi.name; $('bossFill').style.width = bi.frac * 100 + '%'; }
   $('plantBtn').classList.toggle('on', !!G.plantType);
   // 种菇面板让出右侧按钮的位置（竖屏）
   if (!matchMedia('(max-height: 500px)').matches) $('plantPanel').style.right = ($('controls').offsetWidth + 20) + 'px'; else $('plantPanel').style.right = '';
