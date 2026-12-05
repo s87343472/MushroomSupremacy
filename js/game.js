@@ -73,6 +73,20 @@ export const UPGRADES = [
     bio: '很多蘑菇会把孢子弹射出去，随风落到远处萌发出新的菌落' },
   { id: 'cord', name: '菌索', desc: '解锁粗壮菌索：消耗翻倍，很难被啃断，缠绕力额外 +1', max: 1, minLv: 6, apply: P => { P.cordUnlocked = true; },
     bio: '蜜环菌会把菌丝拧成鞋带一样的菌索，能延伸好几米去找木头' },
+  { id: 'carry', name: '携孢传播', desc: '啃过你菌丝的生物会沾上孢子，12 秒后在它走到的地方长出分株小蘑菇', max: 1, minLv: 2, apply: P => { P.carry = true; },
+    bio: '松露靠动物吃掉、鬼笔靠臭味招苍蝇——很多真菌让动物替它把孢子带去远方' },
+  { id: 'fragment', name: '断丝再生', desc: '被啃断、失去连接的菌丝（5 段以上）不会枯萎，而是自成一株继续活下去', max: 1, minLv: 3, apply: P => { P.fragment = true; },
+    bio: '菌丝断成几截，每一截都能独立长成新个体，这是真菌最常见的无性繁殖' },
+  { id: 'fruit', name: '出菇', desc: '菌丝网上会不时冒出新的子实体（小蘑菇），成为新的根并探明周围；下雨时冒得更快', max: 2, minLv: 3, apply: P => { P.fruit += 1; },
+    bio: '下过雨、养分足时，地下的菌丝会冒出蘑菇。蘑菇其实是真菌的“花”，专门用来散播孢子' },
+  { id: 'ring', name: '仙女环', desc: '每 30 秒，本体自动向四周免费长出一圈菌丝', max: 2, minLv: 4, apply: P => { P.ring += 1; },
+    bio: '草地上一圈圈的“蘑菇圈”，是地下菌丝从中心向四周均匀扩张留下的痕迹' },
+  { id: 'dikaryon', name: '双核菌丝', desc: '每有一个分株和本体连成一体，生长和吸收速度 +10%（最多 +50%）', max: 1, minLv: 5, req: P => P.fusion, apply: P => { P.dikaryon = true; },
+    bio: '两株相容的菌丝融合后成为双核菌丝，只有这样才能长出蘑菇、完成有性繁殖' },
+  { id: 'conidia', name: '分生孢子', desc: '孢子弹射的冷却和生命消耗减半', max: 1, minLv: 5, req: P => P.sporeShot, apply: P => { P.sporeCheap = true; },
+    bio: '霉菌靠大量无性孢子繁殖，一个菌落能产出上亿个' },
+  { id: 'wind', name: '风媒孢子', desc: '孢子弹射距离 +8 格', max: 1, minLv: 5, req: P => P.sporeShot, apply: P => { P.sporeRange += 8; },
+    bio: '蘑菇孢子极轻，能随风飘出好几公里' },
   { id: 'cordyceps', name: '虫草寄生', desc: '被你杀死的生物，尸体上会长出新的小蘑菇，并喷出孢子震晕周围的生物', max: 1, minLv: 6, req: P => P.bind > 0 || P.poison > 0 || P.matDot > 0, apply: P => { P.cordyceps = true; },
     bio: '虫草真菌会侵入昆虫体内，最后从它的尸体上长出子实体' },
 ];
@@ -101,6 +115,7 @@ export function newRun() {
     level: 1, exp: 0, kills: 0, taken: {}, skills: [],
     mat: false, matRate: 0.35, matDot: 0,
     whiteRot: false, fusion: false, myco: 0, foxfire: false, sclerotium: false, sporeShot: false, cordyceps: false, invulT: 0,
+    carry: false, fragment: false, fruit: 0, ring: 0, dikaryon: false, sporeCheap: false, sporeRange: 14,
   };
   P.hp = P.maxHp;
   G = { P, stage: 0, totalTime: 0, pendingLv: 0, modal: false, paused: false, over: false, S: null, split: 1, grade: 1, win: false };
@@ -127,7 +142,7 @@ export function startStage(i) {
     aim: null, sel: -1, chewMsgT: 0,
     mat: new Float32Array(W * H), matCount: 0, matT: 0,
     occ: new Uint8Array(W * H), territory: 0, passable: w.map.filter(t => !blocked(t)).length, trees: 0,
-    lureT: 8, sporeT: 0, scleroUsed: false, holdT: 0,
+    lureT: 8, sporeT: 0, fruitT: 25, ringT: 30, dika: 0, dikaT: 0, rainT: 60 + Math.random() * 40, rain: 0, scleroUsed: false, holdT: 0,
   };
   G.S = S;
   fogCanvas = document.createElement('canvas');
@@ -269,13 +284,71 @@ function reconnect() {
   const S = G.S;
   const seen = new Uint8Array(S.nodes.length);
   const st = [];
-  for (const n of S.nodes) if (n.parent < 0 && live(n)) { seen[n.i] = 1; st.push(n.i); }
-  while (st.length) {
-    const n = S.nodes[st.pop()];
-    const nb = n.parent >= 0 ? [n.parent, ...n.children, ...n.links] : [...n.children, ...n.links];
-    for (const k of nb) if (!seen[k] && live(S.nodes[k])) { seen[k] = 1; st.push(k); }
+  for (const n of S.nodes) if (isRoot(n) && live(n)) { seen[n.i] = 1; st.push(n.i); }
+  flood(seen, st);
+  if (G.P.fragment) {
+    // 断丝再生：足够长的断片自成一株
+    for (const n of S.nodes) {
+      if (!live(n) || seen[n.i]) continue;
+      const comp = [n.i], st2 = [n.i];
+      const tmp = new Uint8Array(S.nodes.length);
+      tmp[n.i] = 1;
+      while (st2.length) { const c = S.nodes[st2.pop()]; for (const k of neighbors(c)) if (!tmp[k] && !seen[k] && live(S.nodes[k])) { tmp[k] = 1; comp.push(k); st2.push(k); } }
+      for (const k of comp) seen[k] = 1;
+      if (comp.length >= 5) {
+        const r = S.nodes[comp[Math.floor(comp.length / 2)]];
+        r.root = true; r.outpost = true;
+        burst(r.x, r.y, '#f0abfc', 10);
+        hooks.toast('断开的菌丝自成一株，活了下来');
+      } else for (const k of comp) seen[k] = 0;
+    }
   }
   for (const n of S.nodes) if (live(n) && !seen[n.i]) n.wither = 2.5;
+}
+
+function isRoot(n) { return n.parent < 0 || n.root; }
+function neighbors(n) { return n.parent >= 0 ? [n.parent, ...n.children, ...n.links] : [...n.children, ...n.links]; }
+function flood(seen, st) {
+  const S = G.S;
+  while (st.length) {
+    const n = S.nodes[st.pop()];
+    for (const k of neighbors(n)) if (!seen[k] && live(S.nodes[k])) { seen[k] = 1; st.push(k); }
+  }
+}
+
+// 双核菌丝：和本体连成一体的分株数量
+function countDikaryon() {
+  const S = G.S;
+  const seen = new Uint8Array(S.nodes.length);
+  seen[0] = 1;
+  flood(seen, [0]);
+  let c = 0;
+  for (const n of S.nodes) if (n.i !== 0 && n.outpost && live(n) && seen[n.i]) c++;
+  return Math.min(5, c);
+}
+
+// 出菇：在离本体较远、附近没有分株的菌丝上冒出子实体
+function sproutFruit() {
+  const S = G.S, c = S.nodes[0];
+  const cand = S.nodes.filter(n => live(n) && !n.outpost && n.i !== 0 && Math.hypot(n.x - c.x, n.y - c.y) >= 4 &&
+    !S.nodes.some(o => o.outpost && live(o) && Math.hypot(o.x - n.x, o.y - n.y) < 4));
+  if (!cand.length) return;
+  const n = cand[Math.floor(R() * cand.length)];
+  n.root = true; n.outpost = true;
+  reveal(n.x, n.y, 6);
+  S.lightDirty = true;
+  burst(n.x, n.y, '#f0abfc', 12);
+  hooks.toast('菌丝上冒出了一朵新蘑菇');
+}
+
+// 仙女环：本体向四周免费长出一圈菌丝
+function fairyRing() {
+  const S = G.S, P = G.P, c = S.nodes[0];
+  const n = 5 + P.ring, len = P.reach * 0.7, a0 = R() * Math.PI;
+  for (let i = 0; i < n; i++) {
+    const a = a0 + i / n * Math.PI * 2, r = rayEnd(c.x, c.y, Math.cos(a), Math.sin(a), len);
+    if (r.len >= 0.5) S.branches.push({ last: 0, x: c.x, y: c.y, dx: Math.cos(a), dy: Math.sin(a), remain: r.len, acc: 0, grade: 1 });
+  }
 }
 
 // 新的根：孢子弹射或虫草寄生长出的小蘑菇
@@ -299,7 +372,7 @@ function killNode(n, chewed) {
     burst(n.x, n.y, '#ff6a5a', 6);
     if (S.chewMsgT <= 0) { hooks.toast('菌丝被啃断了！'); S.chewMsgT = 6; }
   }
-  if (n.parent < 0 && n.i !== 0) hooks.toast('一个分株小蘑菇被吃掉了');
+  if (n.outpost) hooks.toast('一个分株小蘑菇被吃掉了');
   reconnect();
   S.branches = S.branches.filter(b => live(S.nodes[b.last]));
   S.lightDirty = true;
@@ -355,7 +428,7 @@ function growBranches(dt) {
   for (const b of S.branches) {
     const t = S.map[Math.floor(b.y) * W + Math.floor(b.x)];
     const mod = t === T.MOSS ? 1.3 : t === T.LITTER ? 1.1 : 1;
-    b.acc += P.grow * mod * dt * (b.grade === 2 ? 0.8 : 1);
+    b.acc += P.grow * mod * dt * (b.grade === 2 ? 0.8 : 1) * (1 + S.dika * 0.1) * (S.rain > 0 ? 1.5 : 1);
     while (b.acc >= 0.5 && b.remain > 0) {
       b.acc -= 0.5;
       const nx = b.x + b.dx * 0.5, ny = b.y + b.dy * 0.5;
@@ -466,7 +539,7 @@ function absorbFood(dt) {
     }
     if (f.anchor < 0) continue;
     const rot = P.whiteRot && (f.spr === 'rotting_plant' || f.spr === 'animal_carcass' || f.type === 'corpse') ? 2 : 1;
-    const amt = Math.min(f.nut, P.absorb * f.rate * rot * (onMat(f.x, f.y) ? 1.5 : 1) * dt);
+    const amt = Math.min(f.nut, P.absorb * (1 + S.dika * 0.1) * f.rate * rot * (onMat(f.x, f.y) ? 1.5 : 1) * dt);
     f.nut -= amt;
     gainExp(amt);
     heal(amt * 0.5);
@@ -597,6 +670,7 @@ function tryNotice(m) {
   const d = Math.hypot(n.x - m.x, n.y - m.y);
   let p = mt.notice * (1 - P.stealth) * terrainNotice(S.map[Math.floor(n.y) * W + Math.floor(n.x)]) * (1 - d / mt.sense * 0.6);
   if (S.time - n.born < 2) p *= 1.4;
+  if (S.rain > 0) p *= 0.7; // 雨声掩护
   if (n.i === 0) p *= 1.3 + P.level * 0.03;
   if (R() < p) {
     m.state = 'alert'; m.alertT = 0.8; m.target = n;
@@ -700,6 +774,13 @@ function updateMonster(m, dt) {
   const S = G.S, P = G.P, mt = MT[m.type];
   m.anim += dt;
   if (m.flash > 0) m.flash -= dt;
+  if (m.carrier > 0) {
+    m.carrier -= dt;
+    if (m.carrier <= 0) {
+      m.carrier = -1;
+      if (plantOutpost(m.x, m.y)) { reveal(m.x, m.y, 4); S.lightDirty = true; hooks.toast('孢子从' + mt.name + '身上落下，长出了分株'); }
+    }
+  }
   if (m.poisonT > 0) { m.poisonT -= dt; damageMon(m, 2.5 * P.poison * dt); if (m.dead) return; }
   if (m.stun > 0) { m.stun -= dt; return; }
   m.bindCheck -= dt;
@@ -787,6 +868,7 @@ function updateMonster(m, dt) {
         killNode(m.target, true);
         m.chews++;
         if (P.poison) { m.poisonT = 3; m.flash = 0.3; }
+        if (P.carry && !m.carrier) m.carrier = 12;
         if (mt.cut && m.chews >= mt.cut) { goReturn(m); break; }
         if (live(next)) { m.target = next; m.state = 'chase'; m.path = [[next.x, next.y]]; }
         else goReturn(m);
@@ -843,6 +925,15 @@ export function update(dt) {
   gainExp(SOIL_EXP * (S.soil + S.matCount * 0.03) / P.level * dt);
 
   if (P.invulT > 0) P.invulT -= dt;
+  // 下雨：菌丝长得快，雨声掩护，更容易出菇
+  if (S.rain > 0) { S.rain -= dt; if (S.rain <= 0) { S.rainT = 70 + R() * 50; hooks.toast('雨停了'); } }
+  else { S.rainT -= dt; if (S.rainT <= 0) { S.rain = 22; hooks.toast('下雨了：菌丝长得更快，雨声也掩护了你', 3); } }
+  if (P.fruit) {
+    S.fruitT -= dt * (S.rain > 0 ? 2.5 : 1);
+    if (S.fruitT <= 0) { S.fruitT = 30 / P.fruit; sproutFruit(); }
+  }
+  if (P.ring) { S.ringT -= dt; if (S.ringT <= 0) { S.ringT = 30; fairyRing(); } }
+  if (P.dikaryon) { S.dikaT -= dt; if (S.dikaT <= 0) { S.dikaT = 1; S.dika = countDikaryon(); } }
   if (S.sporeT > 0) S.sporeT -= dt;
   // 菌根共生：每连上一棵树持续获得养分
   if (P.myco && S.trees) { gainExp(0.1 * P.myco * S.trees * dt); heal(0.08 * P.myco * S.trees * dt); }
@@ -1116,6 +1207,19 @@ export function render(now) {
 
   // ---- 屏幕空间覆盖层 ----
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (S.rain > 0) {
+    const a = Math.min(1, S.rain / 2, (22 - S.rain) / 2);
+    ctx.fillStyle = 'rgba(20,40,70,' + 0.18 * a + ')';
+    ctx.fillRect(0, 0, vw, vh);
+    ctx.strokeStyle = 'rgba(170,200,240,' + 0.35 * a + ')';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i < 90; i++) {
+      const x = ((i * 97.3 + t * 60) % (vw + 40)) - 20, y = ((i * 53.7 + t * 520 * (0.8 + (i % 5) * 0.08)) % (vh + 40)) - 20;
+      ctx.moveTo(x, y); ctx.lineTo(x - 3, y + 12);
+    }
+    ctx.stroke();
+  }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -1259,7 +1363,9 @@ export function focusCore() {
   G.zoom = Math.max(G.zoom, defaultZoom());
 }
 
-export const SPORE_COST = 12, SPORE_CD = 40, SPORE_RANGE = 14;
+export function sporeCost() { return G.P.sporeCheap ? 6 : 12; }
+export function sporeCd() { return G.P.sporeCheap ? 20 : 40; }
+export function sporeRange() { return G.P.sporeRange; }
 export function sporeLeft() { return G && G.S ? Math.max(0, G.S.sporeT) : 0; }
 
 function shootSpore(x, y) {
@@ -1268,11 +1374,11 @@ function shootSpore(x, y) {
   const tx = Math.floor(x), ty = Math.floor(y);
   if (!inMap(tx, ty) || !S.explored[ty * W + tx]) { hooks.toast('只能弹到探索过的地方'); return; }
   if (blocked(S.map[ty * W + tx])) { hooks.toast('那里长不了蘑菇'); return; }
-  const n = nearestNode(x, y, SPORE_RANGE);
-  if (!n) { hooks.toast('太远了，孢子弹不到（最远 ' + SPORE_RANGE + ' 格）'); return; }
-  if (P.hp <= SPORE_COST + 1) { hooks.toast('生命不足'); return; }
-  P.hp -= SPORE_COST;
-  S.sporeT = SPORE_CD;
+  const n = nearestNode(x, y, sporeRange());
+  if (!n) { hooks.toast('太远了，孢子弹不到（最远 ' + sporeRange() + ' 格）'); return; }
+  if (P.hp <= sporeCost() + 1) { hooks.toast('生命不足'); return; }
+  P.hp -= sporeCost();
+  S.sporeT = sporeCd();
   for (let i = 0; i < 12; i++) S.parts.push({ x: n.x + (x - n.x) * i / 12, y: n.y + (y - n.y) * i / 12 - Math.sin(i / 12 * Math.PI) * 2, vx: 0, vy: 0, life: 0.6 + i * 0.03, max: 1, col: '#f0abfc', size: 2 });
   plantOutpost(x, y);
   hooks.toast('孢子落地，长出了一个分株小蘑菇');

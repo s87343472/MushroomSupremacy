@@ -138,7 +138,7 @@ $('sporeBtn').onclick = () => {
   const G = game.G;
   if (game.sporeLeft() > 0) { game.hooks.toast('孢子还没准备好'); return; }
   G.sporeMode = !G.sporeMode;
-  if (G.sporeMode) game.hooks.toast(`点一个探索过的地方弹射孢子（-${game.SPORE_COST} 生命，最远 ${game.SPORE_RANGE} 格）`, 3);
+  if (G.sporeMode) game.hooks.toast(`点一个探索过的地方弹射孢子（-${game.sporeCost()} 生命，最远 ${game.sporeRange()} 格）`, 3);
 };
 $('focusBtn').onclick = () => game.focusCore();
 $('splitBtn').onclick = () => { const P = game.G.P; game.G.split = game.G.split % P.maxSplit + 1; };
@@ -252,7 +252,7 @@ function updateHud(dt) {
   show('sporeBtn', P.sporeShot);
   if (P.sporeShot) {
     const sc = game.sporeLeft();
-    $('sporeCd').style.height = (sc > 0 ? sc / game.SPORE_CD * 100 : 0) + '%';
+    $('sporeCd').style.height = (sc > 0 ? sc / game.sporeCd() * 100 : 0) + '%';
     $('sporeBtn').classList.toggle('on', !!G.sporeMode);
   }
   const cd = game.smokeLeft();
