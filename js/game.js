@@ -1437,10 +1437,10 @@ export function resize() {
 function minZoom() { return Math.min(vw, vh) / (W * 16) * 0.95; }
 function defaultZoom() { return Math.max(1.4, Math.min(3, Math.min(vw, vh) / (16 * 13))); }
 export function fitMap() { G.cam = { x: W / 2, y: H / 2 }; G.zoom = minZoom(); }
-export function viewSite(i, bottomPx) {
+export function viewSite(i, bottomPx, rightPx = 0) {
   const s = G.S.sites[i];
-  G.zoom = Math.max(minZoom(), Math.min(3, Math.min(vw, vh - bottomPx) / (16 * 16)));
-  G.cam = { x: s.x + 0.5, y: s.y + 0.5 + bottomPx / 2 / (G.zoom * 16) };
+  G.zoom = Math.max(minZoom(), Math.min(3, Math.min(vw - rightPx, vh - bottomPx) / (16 * 16)));
+  G.cam = { x: s.x + 0.5 + rightPx / 2 / (G.zoom * 16), y: s.y + 0.5 + bottomPx / 2 / (G.zoom * 16) };
 }
 function clampCam() { G.cam.x = Math.max(0, Math.min(W, G.cam.x)); G.cam.y = Math.max(0, Math.min(H, G.cam.y)); }
 function toWorld(sx, sy) { const s = G.zoom * 16; return { x: G.cam.x + (sx - vw / 2) / s, y: G.cam.y + (sy - vh / 2) / s }; }

@@ -239,6 +239,12 @@ export function paintTerrain(map, seed, loops) {
   g.fillStyle = 'rgba(4,12,8,0.18)';
   g.fillRect(0, 0, c.width, c.height);
 
+  // 苔藓光晕：只画一次，后面复用
+  const mossGlow = document.createElement('canvas');
+  mossGlow.width = mossGlow.height = Math.ceil(K * 2.2);
+  { const mg = mossGlow.getContext('2d'), c0 = K * 1.1, gr = mg.createRadialGradient(c0, c0, 0, c0, c0, c0);
+    gr.addColorStop(0, 'rgba(130,220,100,0.16)'); gr.addColorStop(1, 'rgba(130,220,100,0)'); mg.fillStyle = gr; mg.fillRect(0, 0, c0 * 2, c0 * 2); }
+
   const blobAt = (x, y, r, col) => {
     g.fillStyle = col;
     g.beginPath();
@@ -249,9 +255,7 @@ export function paintTerrain(map, seed, loops) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = map[y * W + x];
     if (t === T.MOSS) {
-      const cx = (x + 0.5) * K, cy = (y + 0.5) * K, gr = g.createRadialGradient(cx, cy, 0, cx, cy, K * 1.1);
-      gr.addColorStop(0, 'rgba(130,220,100,0.16)'); gr.addColorStop(1, 'rgba(130,220,100,0)');
-      g.fillStyle = gr; g.fillRect(cx - K * 1.1, cy - K * 1.1, K * 2.2, K * 2.2);
+      g.drawImage(mossGlow, (x + 0.5) * K - K * 1.1, (y + 0.5) * K - K * 1.1);
       if (R() < 0.35) { g.fillStyle = pick(['#b8f27a', '#7ff0d4']); g.fillRect(x * K + R() * K, y * K + R() * K, 2, 2); }
     } else if (t === T.LITTER) {
       for (let i = 0; i < 7; i++) {
@@ -286,13 +290,13 @@ export function paintTerrain(map, seed, loops) {
   }
   // 水塘
   const isW = (x, y) => inMap(x, y) && map[y * W + x] === T.WATER;
-  // 水塘：先画成蒙版，模糊后再收紧边缘，得到圆滑的岸线
-  const wm = document.createElement('canvas');
-  wm.width = c.width; wm.height = c.height;
+  // 水塘：在小图上做蒙版和模糊，再放大画上去，避免在大图上做模糊太慢
+  const Q = 8, wm = document.createElement('canvas');
+  wm.width = W * Q; wm.height = H * Q;
   const wg = wm.getContext('2d');
-  wg.filter = 'blur(' + K * 0.45 + 'px)';
+  wg.filter = 'blur(' + Q * 0.45 + 'px)';
   wg.fillStyle = '#000';
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (isW(x, y)) wg.fillRect(x * K, y * K, K, K);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (isW(x, y)) wg.fillRect(x * Q, y * Q, Q, Q);
   wg.filter = 'none';
   const wd = wg.getImageData(0, 0, wm.width, wm.height), dd = wd.data;
   for (let k = 3; k < dd.length; k += 4) {
@@ -302,7 +306,8 @@ export function paintTerrain(map, seed, loops) {
     else dd[k] = 0;
   }
   wg.putImageData(wd, 0, 0);
-  g.drawImage(wm, 0, 0);
+  g.imageSmoothingEnabled = true;
+  g.drawImage(wm, 0, 0, W * K, H * K);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (map[y * W + x] !== T.WATER) continue;
     if (isW(x - 1, y) && isW(x + 1, y) && isW(x, y - 1) && isW(x, y + 1)) blobAt(x, y, 0.5, 'rgba(40,90,130,0.5)');

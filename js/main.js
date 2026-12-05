@@ -112,7 +112,11 @@ $('verTag').textContent = 'v' + VERSION;
 
 function renderAbout() {
   $('aboutVer').textContent = 'v' + VERSION;
-  $('changelog').innerHTML = CHANGELOG.map(c => `<p><b>v${c.v}</b><br>${c.notes.map(n => '· ' + n).join('<br>')}</p>`).join('');
+  const fmtLog = list => list.map(c => `<p><b>v${c.v}</b><br>${c.notes.map(n => '· ' + n).join('<br>')}</p>`).join('');
+  $('changelog').innerHTML = fmtLog(CHANGELOG.slice(0, 3));
+  show('oldLogBtn', CHANGELOG.length > 3);
+  $('oldLogBtn').onclick = () => { $('changelog').innerHTML = fmtLog(CHANGELOG); show('oldLogBtn', false); };
+  $('about').scrollTop = 0;
 }
 
 if (meta.refunded) {
@@ -231,7 +235,8 @@ function mark(i) {
 
 game.hooks.site = i => {
   game.selectSite(i);
-  game.viewSite(i, $('siteBar').offsetHeight);
+  const side = matchMedia('(max-height: 500px)').matches;
+  game.viewSite(i, side ? 0 : $('siteBar').offsetHeight, side ? $('siteBar').offsetWidth : 0);
   mark(i);
   const s = game.siteInfo(i);
   const near = s.near >= 999 ? '6 格内没有兽径' : `最近的兽径 ${s.near} 格`;
@@ -386,6 +391,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 function updateHud(dt) {
+  document.body.classList.toggle('modal', !!document.querySelector('.screen:not(.hide)'));
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').style.opacity = 0; }
   const G = game.G;
   if (!G || !G.S || G.S.phase !== 'play') return;
@@ -410,6 +416,8 @@ function updateHud(dt) {
   show('splitBtn', P.maxSplit > 1);
   $('splitBtn').textContent = `×${n} 根`;
   $('plantBtn').classList.toggle('on', !!G.plantType);
+  // 种菇面板让出右侧按钮的位置（竖屏）
+  if (!matchMedia('(max-height: 500px)').matches) $('plantPanel').style.right = ($('controls').offsetWidth + 20) + 'px'; else $('plantPanel').style.right = '';
   renderSkills();
   for (const k of game.skillInfo()) { const el = $('cd_' + k.id); if (el) el.style.height = (k.cd > 0 ? k.cd / k.max * 100 : 0) + '%'; }
 }
