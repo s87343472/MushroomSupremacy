@@ -18,66 +18,51 @@ export function blocked(t) { return t === T.ROCK || t === T.WATER || t === T.TRE
 export function inMap(x, y) { return x >= 0 && y >= 0 && x < W && y < H; }
 
 // 三关配置：时长、地形、怪物节奏
-// 每关按时间推进的事件：虫潮、行军、干旱、鼹鼠、精英、补给……
-// wave：fb=蕈甲 fs=噬菌蛞蝓 fg=巨型噬菌蛞蝓
-export const STAGES = [
-  {
-    name: '森林边缘', desc: '稀疏的林地，林间小鬼沿着兽径巡逻。', dur: 360, goal: 0.12,
+// ---------- 关卡：15 关，三片森林各 5 关，第 5/10/15 关有 Boss ----------
+export const STAGE_COUNT = 15;
+const BIOMES = [
+  { name: '森林边缘', desc: '稀疏的林地，林间小鬼沿着兽径巡逻。',
     moss: 10, litter: 6, ponds: 2, trees: 70, rocks: 40, loops: 3, food: 52, foodEvery: 6,
-    foodW: { leaves: 5, dew: 2, dbeetle: 2, mouse: 1, crystal: 0.6, log: 1, bird: 0.6, scroll: 0.3 },
-    spawn: { ant0: 3, beetle0: 1, slug0: 0, antEvery: 45, antMax: 9, beetleAt: [90, 170, 250, 320], slugAt: [200] },
-    events: [
-      { t: 30, type: 'supply' },
-      { t: 60, type: 'wave', fb: 3 },
-      { t: 110, type: 'march', n: 6 },
-      { t: 150, type: 'drought', dur: 30 },
-      { t: 185, type: 'wave', fb: 4, fs: 1 },
-      { t: 225, type: 'mole', n: 3 },
-      { t: 260, type: 'supply' },
-      { t: 290, type: 'wave', fb: 5, fs: 2 },
-      { t: 330, type: 'elite', kind: 'beetleKing' },
-    ],
-  },
-  {
-    name: '腐木林', desc: '倒木遍地，食物丰富，苔藓史莱姆在暗处游荡。', dur: 420, goal: 0.18,
+    foodW: { leaves: 5, dew: 2, dbeetle: 2, mouse: 1, crystal: 0.6, log: 1, bird: 0.6, scroll: 0.3 } },
+  { name: '腐木林', desc: '倒木遍地，食物丰富，苔藓史莱姆在暗处游荡。',
     moss: 8, litter: 16, ponds: 1, trees: 110, rocks: 35, loops: 4, food: 60, foodEvery: 5,
-    foodW: { log: 4, leaves: 4, dbeetle: 2, mouse: 1.2, crystal: 0.8, dew: 1.2, bird: 0.8, scroll: 0.4 },
-    spawn: { ant0: 4, beetle0: 2, slug0: 0, antEvery: 40, antMax: 12, beetleAt: [60, 140, 220, 300, 380], slugAt: [100, 200, 300] },
-    events: [
-      { t: 30, type: 'supply' },
-      { t: 50, type: 'wave', fb: 4, fs: 1 },
-      { t: 100, type: 'mole', n: 3 },
-      { t: 140, type: 'march', n: 8 },
-      { t: 180, type: 'wave', fb: 5, fs: 2 },
-      { t: 220, type: 'drought', dur: 35 },
-      { t: 250, type: 'supply' },
-      { t: 275, type: 'elite', kind: 'slugKing' },
-      { t: 315, type: 'wave', fb: 6, fs: 3, fg: 1 },
-      { t: 355, type: 'mole', n: 4 },
-      { t: 385, type: 'march', n: 10 },
-    ],
-  },
-  {
-    name: '森林深处', desc: '古老的苔藓之地，森林守卫在后半段苏醒。', dur: 480, goal: 0.24, final: true,
+    foodW: { log: 4, leaves: 4, dbeetle: 2, mouse: 1.2, crystal: 0.8, dew: 1.2, bird: 0.8, scroll: 0.4 } },
+  { name: '森林深处', desc: '古老的苔藓之地，地下藏着会破坏菌丝的东西。',
     moss: 18, litter: 8, ponds: 3, trees: 150, rocks: 50, loops: 4, food: 62, foodEvery: 5,
-    foodW: { leaves: 3, log: 3, dbeetle: 2, mouse: 1.5, bird: 1.2, crystal: 1, dew: 1.2, scroll: 0.5 },
-    spawn: { ant0: 4, beetle0: 3, slug0: 1, antEvery: 35, antMax: 14, beetleAt: [60, 120, 180, 240, 300, 360, 420], slugAt: [90, 180, 270, 360] },
-    events: [
-      { t: 30, type: 'supply' },
-      { t: 50, type: 'wave', fb: 5, fs: 2 },
-      { t: 100, type: 'march', n: 10 },
-      { t: 140, type: 'mole', n: 4 },
-      { t: 170, type: 'drought', dur: 40 },
-      { t: 205, type: 'wave', fb: 6, fs: 3, fg: 1 },
-      { t: 245, type: 'elite', kind: 'beetleKing' },
-      { t: 275, type: 'supply' },
-      { t: 300, type: 'mole', n: 5 },
-      { t: 330, type: 'boss' },
-      { t: 365, type: 'wave', fb: 8, fs: 4, fg: 2 },
-      { t: 420, type: 'march', n: 12 },
-    ],
-  },
+    foodW: { leaves: 3, log: 3, dbeetle: 2, mouse: 1.5, bird: 1.2, crystal: 1, dew: 1.2, scroll: 0.5 } },
 ];
+
+// 生成第 i 关（从 0 开始）的配置
+export function stageConfig(i) {
+  const b = BIOMES[Math.min(2, Math.floor(i / 5))];
+  const n = i + 1;
+  const dur = 360 + 30 * Math.floor(i / 5);            // 6 / 6.5 / 7 分钟
+  const grace = i === 0 ? 180 : 90;                     // 潜伏期（苟着起手更长）
+  const diff = 1 + i * 0.16;                            // 怪物强度倍率
+  const boss = n % 5 === 0;
+  const hard = n > 10;                                  // 11 关起出现能破坏菌丝的敌人
+  const ev = [];
+  ev.push({ t: 30, type: 'supply' });
+  if (i >= 1) ev.push({ t: Math.round(grace * 0.6), type: 'drought', dur: 25 + Math.min(20, i * 2) });
+  // 虫潮：潜伏期结束后每 60~70 秒一波，越来越大
+  let k = 0;
+  for (let t = grace + 15; t < dur - 25; t += 65 - Math.min(15, i)) {
+    ev.push({ t, type: 'wave', fb: 2 + Math.floor(i * 0.8) + k, fs: Math.floor((i + k) / 2), fg: i >= 5 ? Math.floor((i - 3 + k) / 4) : 0, fire: hard ? 1 + Math.floor(k / 2) : 0 });
+    k++;
+  }
+  if (i >= 1) ev.push({ t: Math.round(grace + (dur - grace) * 0.35), type: 'march', n: 5 + i });
+  if (i >= 2 && !boss) ev.push({ t: Math.round(dur * 0.75), type: 'elite', kind: i < 7 ? 'beetleKing' : 'slugKing' });
+  if (boss) ev.push({ t: Math.round(dur * 0.6), type: 'boss' });
+  ev.push({ t: Math.round(dur * 0.55), type: 'supply' });
+  if (hard) { ev.push({ t: Math.round(grace + 40), type: 'mole', n: 3 + (n - 11) }); ev.push({ t: Math.round(dur * 0.8), type: 'mole', n: 4 + (n - 11) }); }
+  ev.sort((a, c) => a.t - c.t);
+  return {
+    ...b, n, name: b.name + ' · 第 ' + n + ' 关', biome: b.name, dur, grace, diff, boss, hard, final: n === STAGE_COUNT,
+    events: ev,
+    spawn: { ant0: 3 + Math.min(4, Math.floor(i / 2)), beetle0: 1 + Math.floor(i / 3), slug0: i >= 5 ? 1 : 0,
+      antEvery: Math.max(25, 45 - i * 2), antMax: 8 + i, beetleEvery: Math.max(40, 80 - i * 3), beetleMax: 3 + Math.floor(i / 2), slugEvery: i >= 4 ? Math.max(60, 120 - i * 4) : 0, slugMax: 1 + Math.floor(i / 4) },
+  };
+}
 
 export function generate(seed, stage, nSites) {
   const R = rng(seed);

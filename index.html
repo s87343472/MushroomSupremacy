@@ -81,13 +81,19 @@
   #hud button { pointer-events: auto; padding: 2px 9px; font-size: 13px; }
 
   #controls { position: fixed; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 10; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
-  #smokeBtn { width: 78px; height: 78px; border-radius: 50%; padding: 0; font-size: 13px; background: radial-gradient(#7e22ce, #3b0764); border-color: #e879f9; position: relative; overflow: hidden;
-    box-shadow: 0 0 14px rgba(232,121,249,.45), 0 3px 0 #1e0638; }
+  .round { border-radius: 50%; padding: 0; position: relative; overflow: hidden; }
   .round .cd { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.65); }
   .round .lbl { position: relative; }
-  #sporeBtn { width: 62px; height: 62px; border-radius: 50%; padding: 0; font-size: 12px; background: radial-gradient(#be185d, #500724); border-color: #f0abfc; position: relative; overflow: hidden; }
-  #sporeBtn.on { box-shadow: 0 0 0 3px var(--amber), 0 0 16px var(--amber); }
-  .small { padding: 6px 10px; font-size: 13px; }
+  #plantBtn { width: 74px; height: 74px; font-size: 15px; background: radial-gradient(#65a30d, #1a2e05); border-color: #bef264; box-shadow: 0 0 12px rgba(190,242,100,.4), 0 3px 0 #0c1a03; }
+  #plantBtn.on { box-shadow: 0 0 0 3px var(--amber), 0 0 16px var(--amber); }
+  #skillBar { display: flex; gap: 8px; }
+  #skillBar button { width: 56px; height: 56px; font-size: 12px; background: radial-gradient(#7e22ce, #3b0764); border-color: #e879f9; }
+  #plantPanel { position: fixed; left: 8px; right: 96px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 11; background: var(--panel); border: 2px solid var(--border); border-radius: 6px; padding: 8px; }
+  #plantList { display: flex; gap: 6px; overflow-x: auto; touch-action: pan-x; }
+  #plantList button { flex: 0 0 auto; padding: 6px 8px; font-size: 12px; text-align: center; min-width: 64px; }
+  #plantList button img { display: block; width: 26px; height: 26px; margin: 0 auto 2px; object-fit: contain; }
+  #plantList button.on { border-color: var(--amber); color: var(--amber); }
+  #plantList button small { display: block; color: #bef264; }
   #pick { display: flex; gap: 6px; }
 
   #siteBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 12; padding: 12px 10px calc(12px + env(safe-area-inset-bottom)); }
@@ -127,23 +133,23 @@
     <div class="bar xp"><i id="xpFill"></i></div>
   </div>
   <div class="row">
-    <span class="tag">领地</span>
+    <span class="tag">存活</span>
     <div class="bar terr"><i id="terrFill"></i><b id="terrGoal"></b><span id="terrText"></span></div>
+    <span class="tag" id="nutriTag">养分 0</span>
   </div>
   <div id="evTag" class="tag" style="margin-bottom:4px"></div>
   <div id="stats"></div>
 </div>
 
 <div id="controls" class="hide">
-  <div id="pick">
-    <button class="small hide" id="splitBtn">×1 根</button>
-    <button class="small hide" id="gradeBtn">普通菌丝</button>
-  </div>
-  <button class="small" id="focusBtn">回到本体</button>
-  <div style="display:flex;gap:10px;align-items:flex-end">
-    <button id="sporeBtn" class="round hide"><div class="cd" id="sporeCd"></div><span class="lbl">孢子<br>弹射</span></button>
-    <button id="smokeBtn" class="round"><div class="cd" id="smokeCd"></div><span class="lbl">孢子云</span></button>
-  </div>
+  <div id="pick"><button class="small hide" id="splitBtn">×1 根</button><button class="small" id="focusBtn">回到本体</button></div>
+  <div id="skillBar"></div>
+  <button id="plantBtn" class="round"><span class="lbl">种菇</span></button>
+</div>
+
+<div id="plantPanel" class="hide">
+  <div class="sub" id="plantHint" style="text-align:left;margin-bottom:6px">选一种蘑菇，再点地图上的菌丝种下去</div>
+  <div id="plantList"></div>
 </div>
 
 <div id="siteBar" class="hide">
@@ -164,6 +170,7 @@
   <p class="sub">探索 · 扩张 · 对抗 · 称霸</p>
   <p class="sub">孢子：<span class="spores" id="titleSpores">0</span></p>
   <div class="col">
+    <button class="main hide" id="contBtn">继续</button>
     <button class="main" id="startBtn">开始</button>
     <button id="talentBtn">天赋</button>
     <button id="helpBtn">怎么玩</button>
@@ -203,15 +210,13 @@
 <div id="help" class="screen hide">
   <div class="panel">
     <h2>怎么玩</h2>
-    <p>你是一颗不会动的蘑菇。一局三片森林，每片要撑 6 到 8 分钟。时间结束时，菌丝占领的地面（顶部紫色“领地”条）要达到黄线才算占领；不够就进入加时，虫潮会越来越多，直到你达标或倒下。最后一关中途会冒出森林守卫，击倒它可以直接称霸。</p>
-    <p>每关分四个阶段：探索（摸清周围，第一次照亮的地方会给经验）→ 扩张（铺开菌丝抢领地）→ 对抗（虫潮和精英集中来袭）→ 称霸（守住领地撑到结束）。顶部会显示当前阶段。</p>
-    <p>每关会按时间发生各种事件：噬菌虫潮会主动找上门，小鬼行军会踩断路上的菌丝，干旱让你吸收减半，鼹鼠会突然拱翻一片菌丝（地上的红圈），精英怪打倒后必掉一项特殊能力，偶尔还会有大树倒下送来一大块腐木。顶部会显示下一个事件的倒计时。</p>
-    <p>每关先选扎根点：附近要有腐烂的食物，又要离兽径（土黄色小路）远一点。蘑菇扎在土里会慢慢吸收养分，只够保命；想升级就得放菌丝出去觅食。</p>
-    <p>从蘑菇或已有的菌丝上按住拖动，松手后菌丝朝那个方向生长，每次分裂扣生命。菌丝碰到浆果、腐木、尸体会自动缠住吸收。</p>
-    <p>只有菌丝覆盖的地方是亮的。路过的生物会发现菌丝，顺着啃到本体。苔藓上的菌丝更隐蔽，兽径上的最显眼。</p>
-    <p>森林里会不时下雨：雨中菌丝长得更快，雨声也让生物更难发现你。</p>
-    <p>开局选一个起手（苟着、莽夫、奶妈），之后自由搭配。一局最多学 6 种特殊能力，生命、速度等通用强化不限，所以要想好走什么路线。</p>
-    <p>升级三选一，很多能力来自真实的真菌：出菇、仙女环、断丝再生、携孢传播、孢子弹射、双核菌丝、菌根共生、狐火、菌核、虫草寄生……卡片下方的绿字是它在自然界的原型。</p>
+    <p>你是一颗不会动的蘑菇。一局 15 关，每关撑过 6 到 7 分钟就能进入下一关，第 15 关撑完就称霸了整片魔法森林。每过一关会自动存档。</p>
+    <p><b>菌丝在地下</b>：从蘑菇上按住拖动放出菌丝，每次扣生命。菌丝碰到浆果、腐木、尸体会自动吸收。怪物看不见地下的菌丝。</p>
+    <p><b>营养要运回来</b>：吸收到的营养会变成光点，沿着菌丝运回本体或最近的地上菇，送到了才算经验和养分。离得远就在食物附近种个小蘑菇当中转站。</p>
+    <p><b>潜伏期</b>：每关开头一段时间怪物发现不了你（第 1 关 3 分钟，“苟着”起手 5 分钟）。趁这时候发展、升级、布防。</p>
+    <p><b>地上菇</b>：点右下角“种菇”，选一种，再点菌丝种下去，消耗养分。怪物只攻击地上的本体和地上菇。进攻菇负责打怪，光菇吸引火力，陷阱菇偷袭，小蘑菇当营养中转站。</p>
+    <p><b>升级三选一</b>：解锁新的地上菇、元素（冰、火、毒、雷、光、暗）、本体技能（隐匿、假死、替身、回血）和各种真菌能力。一局最多学 8 种特殊能力，同类能力更容易刷到。</p>
+    <p><b>事件</b>：虫潮、小鬼行军、干旱、精英怪、Boss（第 5、10、15 关）会按时间到来，顶部有倒计时。第 11 关起会出现能破坏菌丝的火甲虫和地下怪物。</p>
     <p class="sub">单指拖空地移动视角，双指缩放；电脑上用鼠标拖动和滚轮。</p>
     <button class="main" style="width:100%;margin-top:10px" data-close>知道了</button>
   </div>
@@ -220,7 +225,7 @@
 <div id="strains" class="screen hide">
   <div class="panel">
     <h2>选择起手</h2>
-    <p class="sub" style="text-align:left">起手只决定你从哪里出发。之后升级时所有能力都可能刷到，但一局最多学 6 种特殊能力（生命、速度等通用强化不限），已经学过的类别会更容易刷出来。</p>
+    <p class="sub" style="text-align:left">起手只决定你从哪里出发。之后升级时所有能力都可能刷到，但一局最多学 8 种特殊能力（生命、速度等通用强化不限），已经学过的类别会更容易刷出来。</p>
     <div id="strainList"></div>
     <button style="width:100%;margin-top:12px" data-close>返回</button>
   </div>

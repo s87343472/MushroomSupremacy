@@ -78,5 +78,21 @@ export async function loadAssets(onProgress) {
   IMG.beetleKing_dead = IMG.beetle_dead;
   IMG.slugKing_dead = IMG.slug_dead;
   IMG.bigLog = IMG.rotting_plant;
+  // 地上菇：把蘑菇盖染成不同颜色
+  const cap = (src, rgb) => tint(src, (r, g, b) => {
+    if (r > 110 && b > 110 && g < 120) { const l = (r + b) / 510 * 1.25; return [rgb[0] * l, rgb[1] * l, rgb[2] * l]; }
+    return [r, g, b];
+  });
+  IMG.sh_receiver = IMG.mushroom_player;
+  IMG.sh_shooter = cap(IMG.mushroom_player, [255, 140, 40]);
+  IMG.sh_fog = cap(IMG.mushroom_player, [110, 220, 80]);
+  IMG.sh_halluc = cap(IMG.mushroom_player, [150, 90, 255]);
+  IMG.sh_bind = cap(IMG.mushroom_player, [170, 115, 60]);
+  IMG.sh_glow = cap(IMG.mushroom_player, [150, 245, 255]);
+  IMG.sh_trap = cap(IMG.mushroom_player, [140, 125, 110]);
+  IMG.sh_decoy = cap(IMG.mushroom_player, [235, 235, 235]);
+  // 火甲虫：11 关起出现，会烧断菌丝
+  ANIM.burner_anim = { ...ANIM.beetle_anim, img: tint(IMG.beetle_anim, (r, g, b) => [g * 1.2 + 50, g * 0.45, 15]) };
+  IMG.burner_dead = deadVersion(tint(IMG.beetle, (r, g, b) => [g * 1.2 + 50, g * 0.45, 15]));
   try { await document.fonts.load('16px Silkscreen'); } catch (e) { /* 字体加载失败就用系统字体 */ }
 }

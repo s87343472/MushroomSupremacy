@@ -1,6 +1,6 @@
 // 界面与流程
 import { loadAssets, IMG } from './sprites.js';
-import { STAGES } from './world.js';
+import { STAGE_COUNT, stageConfig } from './world.js';
 import { meta, saveMeta, TALENTS, BRANCHES, TIER_REQ, talentCost, rank, buyTalent, branchSpent, tierOpen, resetMeta } from './meta.js';
 import { VERSION, CHANGELOG } from './version.js';
 import { sfx, buzz, sfxState } from './sfx.js';
@@ -74,15 +74,35 @@ game.hooks.toast = (msg, sec = 2.5) => {
 };
 
 // ---------- 标题 / 天赋 / 帮助 ----------
-function refreshTitle() { $('titleSpores').textContent = meta.spores; }
+function refreshTitle() {
+  $('titleSpores').textContent = meta.spores;
+  const r = game.savedRun();
+  show('contBtn', !!r);
+  if (r) $('contBtn').textContent = `继续（第 ${r.stage + 1} 关）`;
+}
 refreshTitle();
 
-let returnTo = 'title';
-function openOverlay(id) { show(id); }
-document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => {
-  b.closest('.screen').classList.add('hide');
+// 界面管理：同一时间只显示一个界面；打开新界面时把当前的收起来，返回时再恢复
+let screenStack = [];
+const visibleScreens = () => [...document.querySelectorAll('.screen:not(.hide)')].map(e => e.id);
+function openOverlay(id) {
+  const cur = visibleScreens().filter(x => x !== id);
+  if (cur.length) screenStack.push(cur);
+  cur.forEach(x => show(x, false));
+  show(id);
+}
+function closeOverlay(id) {
+  show(id, false);
+  const prev = screenStack.pop();
+  if (prev) prev.forEach(x => show(x));
   refreshTitle();
-}));
+  if (prev && prev.includes('talents')) renderTalents();
+}
+function clearScreens() {
+  screenStack = [];
+  visibleScreens().forEach(x => show(x, false));
+}
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closeOverlay(b.closest('.screen').id)));
 
 $('helpBtn').onclick = () => openOverlay('help');
 $('settingsBtn').onclick = () => openOverlay('settings');
@@ -143,11 +163,16 @@ function renderTalents() {
 
 // ---------- 开局与选点 ----------
 $('startBtn').onclick = openStrains;
+$('contBtn').onclick = () => {
+  playMusic();
+  clearScreens();
+  if (game.continueRun()) enterSitePhase();
+};
 $('againBtn').onclick = openStrains;
 
 function openStrains() {
   renderStrains();
-  show('strains');
+  openOverlay('strains');
 }
 
 function renderStrains() {
@@ -164,24 +189,26 @@ function renderStrains() {
     list.appendChild(div);
   }
 }
-$('homeBtn').onclick = () => { show('end', false); show('title'); refreshTitle(); };
+$('homeBtn').onclick = () => { clearScreens(); show('title'); refreshTitle(); };
 
 function startRun(strainId) {
   playMusic();
   let seen = false;
   try { seen = localStorage.getItem('mushroom_seen_help') === '1'; localStorage.setItem('mushroom_seen_help', '1'); } catch (e) { /* 忽略 */ }
+  clearScreens();
   if (!seen) setTimeout(() => openOverlay('help'), 300);
-  ['title', 'end', 'talents', 'help', 'strains'].forEach(id => show(id, false));
+  game.clearRun();
   game.newRun(strainId);
   enterSitePhase();
 }
 
 function enterSitePhase() {
-  const cfg = STAGES[game.G.stage];
-  show('hud', false); show('controls', false);
+  const cfg = game.G.S.cfg;
+  show('hud', false); show('controls', false); show('plantPanel', false);
   show('siteBar');
-  $('siteTitle').textContent = `第${game.G.stage + 1}关 · ${cfg.name}`;
-  $('siteDesc').innerHTML = cfg.desc + `<br>目标：撑过 <b>${cfg.dur / 60} 分钟</b>，结束时菌丝占领这片森林 <b>${Math.round(cfg.goal * 100)}%</b> 的土地。期间会有虫潮、行军、干旱、鼹鼠和精英怪。`;
+  $('siteTitle').textContent = cfg.name + ' / ' + STAGE_COUNT;
+  const grace = game.G.S.grace;
+  $('siteDesc').innerHTML = cfg.desc + `<br>撑过 <b>${(cfg.dur / 60).toFixed(1).replace('.0', '')} 分钟</b>就过关。前 <b>${Math.round(grace / 6) / 10} 分钟</b>是潜伏期，怪物发现不了你。` + (cfg.boss ? '<br><b>本关有 Boss。</b>' : '') + (cfg.hard ? '<br>这里有能破坏菌丝的敌人。' : '');
   $('siteInfo').textContent = '';
   $('rootBtn').disabled = true;
   const box = $('siteBtns');
@@ -218,20 +245,53 @@ $('rootBtn').onclick = () => {
   game.rootAt(i);
   show('siteBar', false);
   show('hud'); show('controls');
-  game.hooks.toast('按住蘑菇向外拖动，放出第一根菌丝', 3.5);
+  game.hooks.toast('按住蘑菇向外拖动放出菌丝；营养要运回蘑菇才算数', 4);
 };
 
 // ---------- 局内控件 ----------
-$('smokeBtn').onclick = () => game.useSmoke();
-$('sporeBtn').onclick = () => {
-  const G = game.G;
-  if (game.sporeLeft() > 0) { game.hooks.toast('孢子还没准备好'); return; }
-  G.sporeMode = !G.sporeMode;
-  if (G.sporeMode) game.hooks.toast(`点一个探索过的地方弹射孢子（-${game.sporeCost()} 生命，最远 ${game.sporeRange()} 格）`, 3);
-};
 $('focusBtn').onclick = () => game.focusCore();
 $('splitBtn').onclick = () => { const P = game.G.P; game.G.split = game.G.split % P.maxSplit + 1; };
-$('gradeBtn').onclick = () => { game.G.grade = game.G.grade === 1 ? 2 : 1; };
+$('plantBtn').onclick = () => {
+  const open = $('plantPanel').classList.contains('hide');
+  show('plantPanel', open);
+  if (open) renderPlant(); else game.setPlant(null);
+};
+const iconCache = {};
+function renderPlant() {
+  const list = $('plantList');
+  list.innerHTML = '';
+  for (const k of game.plantTypes()) {
+    const tt = game.TT[k];
+    const b = document.createElement('button');
+    b.className = game.G.plantType === k ? 'on' : '';
+    const im = IMG['sh_' + k] || IMG.mushroom_player;
+    if (!iconCache[k]) iconCache[k] = im.toDataURL ? im.toDataURL() : im.src;
+    b.innerHTML = `<img src="${iconCache[k]}">${tt.name}<small>${game.plantCost(k)} 养分</small>`;
+    b.onclick = () => {
+      game.setPlant(game.G.plantType === k ? null : k);
+      $('plantHint').textContent = game.G.plantType ? tt.desc + '。点地图上的菌丝种下去（发亮的点）。' : '选一种蘑菇，再点地图上的菌丝种下去';
+      renderPlant();
+    };
+    list.appendChild(b);
+  }
+  if (game.plantTypes().length <= 1) $('plantHint').textContent = '目前只能种小蘑菇（营养中转站）。升级解锁更多地上菇。';
+}
+let skillSig = '';
+function renderSkills() {
+  const info = game.skillInfo();
+  const sig = info.map(x => x.id).join(',');
+  if (sig === skillSig) return;
+  skillSig = sig;
+  const bar = $('skillBar');
+  bar.innerHTML = '';
+  for (const k of info) {
+    const b = document.createElement('button');
+    b.className = 'round';
+    b.innerHTML = `<div class="cd" id="cd_${k.id}"></div><span class="lbl">${k.name}</span>`;
+    b.onclick = () => game.useSkill(k.id);
+    bar.appendChild(b);
+  }
+}
 $('pauseBtn').onclick = () => {
   if (!game.G || game.G.modal) return;
   game.G.paused = true;
@@ -243,8 +303,8 @@ $('pauseBtn').onclick = () => {
   $('pauseInfo').innerHTML = `起手：${game.G.strain.name}（${game.G.strain.fungus}） · 特性槽 ${game.slotsUsed(P)}/${game.slotMax(P)}<br>已获得进化：${taken.join('、') || '无'}<br>特殊能力：${P.skills.join('、') || '无'}`;
   show('pause');
 };
-$('resumeBtn').onclick = () => { game.G.paused = false; show('pause', false); show('help', false); };
-$('quitBtn').onclick = () => { show('pause', false); game.G.paused = false; game.G.P.hp = 0; };
+$('resumeBtn').onclick = () => { game.G.paused = false; clearScreens(); };
+$('quitBtn').onclick = () => { clearScreens(); game.quitRun(); };
 
 // ---------- 升级 / 过关 / 结算 ----------
 game.hooks.levelUp = () => {
@@ -274,11 +334,12 @@ game.hooks.levelUp = () => {
 };
 
 game.hooks.stageClear = () => {
-  const G = game.G;
-  const cfg = STAGES[G.stage];
-  const m = Math.floor(G.S.time / 60), sec = Math.floor(G.S.time % 60);
-  $('scTitle').textContent = `占领了${cfg.name}`;
-  $('scText').innerHTML = `菌丝覆盖了这片森林 <b>${Math.round(G.S.territory * 100)}%</b> 的土地（目标 ${Math.round(cfg.goal * 100)}%），用时 ${m} 分 ${sec} 秒。<br>等级 ${G.P.level} · 吞噬生物 ${G.P.kills}<br><br>孢子将飘向「${STAGES[G.stage + 1].name}」，你保留所有进化，并回复一半生命。`;
+  const G = game.G, cfg = G.S.cfg, next = stageConfig(G.stage + 1);
+  $('scTitle').textContent = `撑过了${cfg.name}`;
+  $('scText').innerHTML = `等级 ${G.P.level} · 吞噬生物 ${G.P.kills} · 地上菇 ${G.S.shrooms.filter(s => s.alive).length} 个` + (G.bossDown ? '<br>还打倒了 Boss！' : '') +
+    `<br><br>孢子将飘向「${next.name}」。你保留所有能力和养分，回复一半生命；地上菇需要重新种。<br>进度已自动保存。`;
+  G.bossDown = false;
+  show('plantPanel', false); game.setPlant(null);
   show('stageClear');
 };
 
@@ -290,23 +351,25 @@ $('nextBtn').onclick = () => {
 
 game.hooks.end = () => {
   const G = game.G, P = G.P;
-  const cleared = G.win ? STAGES.length : G.stage;
-  const gain = Math.floor((P.level * 2 + G.totalTime / 20 + P.kills * 1.5 + cleared * 10 + (G.win ? 40 : 0)) * (1 + rank('p_reward') * 0.06));
+  const cleared = G.win ? STAGE_COUNT : G.stage;
+  const gain = Math.floor((P.level * 2 + G.totalTime / 20 + P.kills * 1.5 + cleared * 10 + (G.win ? 60 : 0)) * (1 + rank('p_reward') * 0.06));
   sfx(G.win ? 'win' : 'lose');
   meta.spores += gain;
   meta.runs = (meta.runs || 0) + 1;
+  meta.best = Math.max(meta.best || 0, G.win ? STAGE_COUNT : G.stage + 1);
   if (G.win) meta.wins = (meta.wins || 0) + 1;
   saveMeta();
   $('endTitle').textContent = G.win ? '你称霸了整片魔法森林！' : '菌网枯萎了……';
-  $('endText').textContent = G.win ? '森林守卫也成了你的养料。' : '孢子随风散开，下一次会长得更好。';
+  $('endText').textContent = G.win ? '十五片森林都长满了你的菌丝。' : '孢子随风散开，下一次会长得更好。';
   const m = Math.floor(G.totalTime / 60), s = Math.floor(G.totalTime % 60);
   $('endTable').innerHTML = `
-    <tr><td>到达关卡</td><td>${G.stage + 1} / ${STAGES.length}（${STAGES[G.stage].name}）</td></tr>
+    <tr><td>到达关卡</td><td>${G.stage + 1} / ${STAGE_COUNT}</td></tr>
     <tr><td>存活时间</td><td>${m}分${s}秒</td></tr>
     <tr><td>等级</td><td>${P.level}</td></tr>
     <tr><td>吞噬活物</td><td>${P.kills}</td></tr>`;
   $('endSpores').textContent = '+' + gain;
-  show('hud', false); show('controls', false); show('siteBar', false);
+  show('hud', false); show('controls', false); show('siteBar', false); show('plantPanel', false);
+  refreshTitle();
   show('end');
 };
 
@@ -332,33 +395,22 @@ function updateHud(dt) {
   $('xpFill').style.width = Math.min(100, P.exp / game.needExp(P.level) * 100) + '%';
   $('lvTag').textContent = 'Lv' + P.level;
   $('stageTag').textContent = `第${G.stage + 1}关`;
-  const goal = S.cfg.goal, terr = S.territory;
-  $('terrFill').style.width = Math.min(100, terr / (goal * 1.25) * 100) + '%';
-  $('terrGoal').style.left = (100 / 1.25) + '%';
-  let tt = `${Math.round(terr * 100)}% / 目标 ${Math.round(goal * 100)}%`;
-  if (S.overtime) tt += ' · 加时中！';
-  else if (terr >= goal) tt += ' · 已达标';
-  $('terrText').textContent = tt;
-  const grade = P.cordUnlocked ? G.grade : 1;
-  const n = Math.min(G.split, P.maxSplit);
-  const cost = P.cost * (grade === 2 ? 2 : 1) * n;
+  const dur = S.cfg.dur, frac = Math.min(1, S.time / dur);
+  $('terrFill').style.width = frac * 100 + '%';
+  $('terrGoal').style.left = Math.min(100, S.grace / dur * 100) + '%';
   const mmss = v => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`;
+  $('terrText').textContent = S.time < S.grace ? `潜伏中 ${mmss(S.grace - S.time)}` : `${mmss(Math.min(S.time, dur))} / ${mmss(dur)}`;
+  $('nutriTag').textContent = '养分 ' + Math.floor(P.nutri);
+  const n = Math.min(G.split, P.maxSplit);
   const ne = game.nextEvent();
   const ph = game.phaseOf(S);
-  $('evTag').textContent = `【${game.PHASES[ph].name}】${ph + 1}/4 · ${mmss(Math.min(S.time, S.cfg.dur))}/${mmss(S.cfg.dur)}` + (ne && ne.in > 0 ? ` · ${ne.name} ${mmss(ne.in)}` : '');
-  $('stats').textContent = `土壤${game.soilLabel(S.soil)} · 分裂 -${Math.round(cost * 10) / 10} 生命 · 长度 ${P.reach} 格 · 隐蔽 ${Math.round(P.stealth * 100)}%` +
-    (P.bind ? ` · 缠绕 ${P.bind}` : '') + (P.mat ? ` · 菌毯 ${S.matCount} 格` : '') + (P.myco ? ` · 共生树 ${S.trees}` : '') + (P.precise ? ' · 精准' : ' · 只能定方向');
-  show('sporeBtn', P.sporeShot);
-  if (P.sporeShot) {
-    const sc = game.sporeLeft();
-    $('sporeCd').style.height = (sc > 0 ? sc / game.sporeCd() * 100 : 0) + '%';
-    $('sporeBtn').classList.toggle('on', !!G.sporeMode);
-  }
-  const cd = game.smokeLeft();
-  $('smokeCd').style.height = (cd > 0 ? cd / P.smokeCd * 100 : 0) + '%';
+  $('evTag').textContent = `【${game.PHASES[ph].name}】` + (ne && ne.in > 0 ? ` 下一个：${ne.name} ${mmss(ne.in)}` : '') + (S.hideT > 0 ? ' · 隐匿中' : '') + (S.fakeT > 0 ? ' · 假死中' : '');
+  $('stats').textContent = `分裂 -${Math.round(P.cost * n * 10) / 10} 生命 · 长度 ${P.reach} 格 · 隐蔽 ${Math.round(P.stealth * 100)}% · 地上菇 ${S.shrooms.length}` +
+    (P.mat ? ` · 菌毯 ${S.matCount}` : '') + (P.myco ? ` · 共生树 ${S.trees}` : '') + (P.precise ? ' · 精准' : ' · 只能定方向');
   show('splitBtn', P.maxSplit > 1);
   $('splitBtn').textContent = `×${n} 根`;
-  show('gradeBtn', P.cordUnlocked);
-  $('gradeBtn').textContent = grade === 2 ? '菌索' : '普通菌丝';
+  $('plantBtn').classList.toggle('on', !!G.plantType);
+  renderSkills();
+  for (const k of game.skillInfo()) { const el = $('cd_' + k.id); if (el) el.style.height = (k.cd > 0 ? k.cd / k.max * 100 : 0) + '%'; }
 }
 if (location.search.includes('debug')) window.__game = game; // 调试用：地址加 ?debug
