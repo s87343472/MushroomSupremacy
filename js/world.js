@@ -20,22 +20,22 @@ export function inMap(x, y) { return x >= 0 && y >= 0 && x < W && y < H; }
 // 三关配置：时长、地形、怪物节奏
 export const STAGES = [
   {
-    name: '森林边缘', desc: '稀疏的林地，林间小鬼沿着兽径巡逻。', dur: 240,
+    name: '森林边缘', desc: '稀疏的林地，林间小鬼沿着兽径巡逻。', dur: 240, goal: 0.12,
     moss: 10, litter: 6, ponds: 2, trees: 70, rocks: 40, loops: 3, food: 52, foodEvery: 6,
     foodW: { leaves: 5, dew: 2, dbeetle: 2, mouse: 1, crystal: 0.6, log: 1, bird: 0.6, scroll: 0.3 },
     spawn: { ant0: 3, beetle0: 1, slug0: 0, antEvery: 45, antMax: 8, beetleAt: [90, 170], slugAt: [] },
   },
   {
-    name: '腐木林', desc: '倒木遍地，食物丰富，苔藓史莱姆在暗处游荡。', dur: 300,
+    name: '腐木林', desc: '倒木遍地，食物丰富，苔藓史莱姆在暗处游荡。', dur: 300, goal: 0.18,
     moss: 8, litter: 16, ponds: 1, trees: 110, rocks: 35, loops: 4, food: 60, foodEvery: 5,
     foodW: { log: 4, leaves: 4, dbeetle: 2, mouse: 1.2, crystal: 0.8, dew: 1.2, bird: 0.8, scroll: 0.4 },
     spawn: { ant0: 4, beetle0: 2, slug0: 0, antEvery: 40, antMax: 11, beetleAt: [60, 140, 220], slugAt: [100, 200] },
   },
   {
-    name: '森林深处', desc: '古老的苔藓之地。森林守卫会在后半段苏醒。', dur: 360,
+    name: '森林深处', desc: '古老的苔藓之地。领地扩张到目标时，森林守卫会被惊醒。', dur: 360, goal: 0.24,
     moss: 18, litter: 8, ponds: 3, trees: 150, rocks: 50, loops: 4, food: 62, foodEvery: 5,
     foodW: { leaves: 3, log: 3, dbeetle: 2, mouse: 1.5, bird: 1.2, crystal: 1, dew: 1.2, scroll: 0.5 },
-    spawn: { ant0: 4, beetle0: 3, slug0: 1, antEvery: 35, antMax: 13, beetleAt: [60, 120, 180, 240], slugAt: [90, 180, 270], bossAt: 230 },
+    spawn: { ant0: 4, beetle0: 3, slug0: 1, antEvery: 35, antMax: 13, beetleAt: [60, 120, 180, 240], slugAt: [90, 180, 270], boss: true },
   },
 ];
 

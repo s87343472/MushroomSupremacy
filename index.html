@@ -26,6 +26,7 @@
   .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
     padding: 24px 18px calc(24px + env(safe-area-inset-bottom)); background: rgba(3,10,7,.8); z-index: 20; overflow-y: auto; touch-action: pan-y; }
   .screen.solid { background: radial-gradient(ellipse at 50% 30%, rgba(20,60,40,.55) 0%, rgba(3,10,7,.96) 70%), url('assets/mossy_floor.jpg') center / 380px; }
+  #talents, #help { z-index: 30; }
   .panel { width: min(440px, 100%); background: var(--panel); border: 2px solid var(--border); border-radius: 6px; padding: 18px;
     box-shadow: 0 0 0 2px #04130b, 0 0 18px rgba(94,234,212,.18), inset 0 0 0 1px rgba(94,234,212,.12); }
   h1 { font-size: 36px; margin: 6px 0; letter-spacing: 4px; color: var(--amber); text-shadow: 0 3px 0 #7c2d12, 0 0 16px rgba(251,191,36,.35); }
@@ -45,6 +46,8 @@
   .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; transition: width .15s; }
   .bar.hp i { background: linear-gradient(#fb7185, #dc2626); }
   .bar.xp i { background: linear-gradient(#5eead4, #0d9488); }
+  .bar.terr i { background: linear-gradient(#e9d5ff, #a855f7); }
+  .bar.terr b { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--amber); box-shadow: 0 0 4px var(--amber); }
   .bar span { position: absolute; inset: 0; font-size: 10px; line-height: 13px; text-align: center; text-shadow: 1px 1px 0 #000; }
   .tag { font-size: 12px; font-weight: bold; color: var(--amber); white-space: nowrap; }
   #stats { font-size: 11px; color: var(--muted); }
@@ -53,21 +56,24 @@
   #controls { position: fixed; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 10; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
   #smokeBtn { width: 78px; height: 78px; border-radius: 50%; padding: 0; font-size: 13px; background: radial-gradient(#7e22ce, #3b0764); border-color: #e879f9; position: relative; overflow: hidden;
     box-shadow: 0 0 14px rgba(232,121,249,.45), 0 3px 0 #1e0638; }
-  #smokeBtn .cd { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.65); }
-  #smokeBtn .lbl { position: relative; }
+  .round .cd { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.65); }
+  .round .lbl { position: relative; }
+  #sporeBtn { width: 62px; height: 62px; border-radius: 50%; padding: 0; font-size: 12px; background: radial-gradient(#be185d, #500724); border-color: #f0abfc; position: relative; overflow: hidden; }
+  #sporeBtn.on { box-shadow: 0 0 0 3px var(--amber), 0 0 16px var(--amber); }
   .small { padding: 6px 10px; font-size: 13px; }
   #pick { display: flex; gap: 6px; }
 
   #siteBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 12; padding: 12px 10px calc(12px + env(safe-area-inset-bottom)); }
   #siteBar .panel { margin: 0 auto; padding: 14px; }
 
-  #toast { position: fixed; left: 50%; top: calc(98px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 15; pointer-events: none;
+  #toast { position: fixed; left: 50%; top: calc(150px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 15; pointer-events: none;
     background: var(--panel); border: 2px solid var(--amber); color: #fde68a; border-radius: 4px; padding: 8px 14px; font-size: 14px; max-width: 90vw; text-align: center; transition: opacity .3s; }
 
   .cards { display: flex; flex-direction: column; gap: 10px; width: min(420px, 100%); }
   .card { text-align: left; padding: 12px 14px; background: var(--panel); border-color: var(--glow); }
   .card b { display: block; font-size: 17px; margin-bottom: 4px; }
   .card span { font-size: 14px; color: var(--muted); font-weight: normal; }
+  .card i { display: block; margin-top: 6px; font-size: 12px; font-style: normal; font-weight: normal; color: #86efac; opacity: .85; }
 
   .talent { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #1f5136; }
   .talent div { flex: 1; }
@@ -90,7 +96,10 @@
   <div class="row">
     <span class="tag" id="lvTag">Lv1</span>
     <div class="bar xp"><i id="xpFill"></i></div>
-    <span class="tag" id="timeTag">0:00</span>
+  </div>
+  <div class="row">
+    <span class="tag">领地</span>
+    <div class="bar terr"><i id="terrFill"></i><b id="terrGoal"></b><span id="terrText"></span></div>
   </div>
   <div id="stats"></div>
 </div>
@@ -101,7 +110,10 @@
     <button class="small hide" id="gradeBtn">普通菌丝</button>
   </div>
   <button class="small" id="focusBtn">回到本体</button>
-  <button id="smokeBtn"><div class="cd" id="smokeCd"></div><span class="lbl">孢子<br>烟雾</span></button>
+  <div style="display:flex;gap:10px;align-items:flex-end">
+    <button id="sporeBtn" class="round hide"><div class="cd" id="sporeCd"></div><span class="lbl">孢子<br>弹射</span></button>
+    <button id="smokeBtn" class="round"><div class="cd" id="smokeCd"></div><span class="lbl">孢子云</span></button>
+  </div>
 </div>
 
 <div id="siteBar" class="hide">
@@ -132,13 +144,11 @@
 <div id="help" class="screen hide">
   <div class="panel">
     <h2>怎么玩</h2>
-    <p>你是一颗不会动的蘑菇。每关先在地图上选一个扎根点：附近要有腐烂的食物，又要离兽径（土黄色小路）远一点。</p>
-    <p>蘑菇扎在土里会一直慢慢吸收养分，回一点血、涨一点经验，但只够保命，等级越高越不够用。想升级就得外出觅食。</p>
-    <p>从蘑菇或已有的菌丝上按住拖动，松手后菌丝朝那个方向生长。每分裂一次都要扣生命。菌丝碰到落叶、腐木、尸体会自动缠住吸收，给你经验和生命。</p>
-    <p>只有菌丝覆盖的地方是亮的。路过的生物可能发现你的菌丝，顺着菌丝一路啃到本体。苔藓上的菌丝更隐蔽，兽径上的最显眼。</p>
-    <p>5 级以后可以解锁菌毯：菌丝覆盖的地面会慢慢织成一片菌毯，让你吸收更多养分、拖慢踩上来的怪物，但也更容易被发现。</p>
-    <p>升级时三选一。到了中后期拿到“捕食菌丝”，就能缠住踩上来的活物吸干它们。</p>
-    <p>一局三关：撑到每关时间结束就进入下一关，最后一关击倒森林守卫或撑到最后即可称霸。不管输赢都会获得孢子，用来点天赋。</p>
+    <p>你是一颗不会动的蘑菇。目标是让菌丝占领森林：每关顶部有一条“领地”进度条，菌丝覆盖的地面达到黄线就占领了这片森林，进入下一关。最后一关领地达标会惊醒森林守卫，击倒它，或在它面前守住领地 90 秒，就称霸了整片魔法森林。</p>
+    <p>每关先选扎根点：附近要有腐烂的食物，又要离兽径（土黄色小路）远一点。蘑菇扎在土里会慢慢吸收养分，只够保命；想升级就得放菌丝出去觅食。</p>
+    <p>从蘑菇或已有的菌丝上按住拖动，松手后菌丝朝那个方向生长，每次分裂扣生命。菌丝碰到浆果、腐木、尸体会自动缠住吸收。</p>
+    <p>只有菌丝覆盖的地方是亮的。路过的生物会发现菌丝，顺着啃到本体。苔藓上的菌丝更隐蔽，兽径上的最显眼。</p>
+    <p>升级三选一，很多能力来自真实的真菌：菌丝融合、菌根共生、狐火、菌核、捕虫菌环、菌毯、孢子弹射、虫草寄生……卡片下方的绿字是它在自然界的原型。</p>
     <p class="sub">单指拖空地移动视角，双指缩放；电脑上用鼠标拖动和滚轮。</p>
     <button class="main" style="width:100%;margin-top:10px" data-close>知道了</button>
   </div>

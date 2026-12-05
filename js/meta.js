@@ -8,7 +8,7 @@ export const TALENTS = [
   { id: 'cost', name: '节俭分裂', desc: '分裂消耗 -0.5 生命', max: 4 },
   { id: 'absorb', name: '腐食', desc: '吸收速度 +8%', max: 5 },
   { id: 'reach', name: '远伸', desc: '菌丝长度 +0.5 格', max: 4 },
-  { id: 'smoke', name: '烟雾专精', desc: '孢子烟雾冷却 -8%', max: 3 },
+  { id: 'smoke', name: '孢子云专精', desc: '孢子云冷却 -8%', max: 3 },
   { id: 'sites', name: '风向判读', desc: '每关可选落点 +1', max: 2 },
 ];
 

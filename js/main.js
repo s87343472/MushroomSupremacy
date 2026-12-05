@@ -92,7 +92,7 @@ function enterSitePhase() {
   show('hud', false); show('controls', false);
   show('siteBar');
   $('siteTitle').textContent = `第${game.G.stage + 1}关 · ${cfg.name}`;
-  $('siteDesc').textContent = cfg.desc + ' 孢子随风飘落，选一个落点看看周围。';
+  $('siteDesc').innerHTML = cfg.desc + `<br>目标：菌丝占领这片森林 <b>${Math.round(cfg.goal * 100)}%</b> 的土地。先选一个落点看看周围。`;
   $('siteInfo').textContent = '';
   $('rootBtn').disabled = true;
   const box = $('siteBtns');
@@ -134,6 +134,12 @@ $('rootBtn').onclick = () => {
 
 // ---------- 局内控件 ----------
 $('smokeBtn').onclick = () => game.useSmoke();
+$('sporeBtn').onclick = () => {
+  const G = game.G;
+  if (game.sporeLeft() > 0) { game.hooks.toast('孢子还没准备好'); return; }
+  G.sporeMode = !G.sporeMode;
+  if (G.sporeMode) game.hooks.toast(`点一个探索过的地方弹射孢子（-${game.SPORE_COST} 生命，最远 ${game.SPORE_RANGE} 格）`, 3);
+};
 $('focusBtn').onclick = () => game.focusCore();
 $('splitBtn').onclick = () => { const P = game.G.P; game.G.split = game.G.split % P.maxSplit + 1; };
 $('gradeBtn').onclick = () => { game.G.grade = game.G.grade === 1 ? 2 : 1; };
@@ -163,7 +169,7 @@ game.hooks.levelUp = () => {
     const b = document.createElement('button');
     b.className = 'card';
     const n = G.P.taken[u.id] || 0;
-    b.innerHTML = `<b>${u.name}${u.max > 1 ? ` <small>(${n}/${u.max})</small>` : ''}</b><span>${u.desc}</span>`;
+    b.innerHTML = `<b>${u.name}${u.max > 1 ? ` <small>(${n}/${u.max})</small>` : ''}</b><span>${u.desc}</span>${u.bio ? `<i>自然界：${u.bio}</i>` : ''}`;
     b.onclick = () => {
       game.chooseUpgrade(u);
       show('levelup', false);
@@ -177,8 +183,9 @@ game.hooks.levelUp = () => {
 game.hooks.stageClear = () => {
   const G = game.G;
   const cfg = STAGES[G.stage];
-  $('scTitle').textContent = `${cfg.name} 已被你的菌网占据`;
-  $('scText').innerHTML = `等级 ${G.P.level} · 吞噬生物 ${G.P.kills}<br>孢子将飘向「${STAGES[G.stage + 1].name}」，你会保留所有进化，并回复一半生命。`;
+  const m = Math.floor(G.S.time / 60), sec = Math.floor(G.S.time % 60);
+  $('scTitle').textContent = `占领了${cfg.name}`;
+  $('scText').innerHTML = `菌丝覆盖了这片森林 <b>${Math.round(G.S.territory * 100)}%</b> 的土地（目标 ${Math.round(cfg.goal * 100)}%），用时 ${m} 分 ${sec} 秒。<br>等级 ${G.P.level} · 吞噬生物 ${G.P.kills}<br><br>孢子将飘向「${STAGES[G.stage + 1].name}」，你保留所有进化，并回复一半生命。`;
   show('stageClear');
 };
 
@@ -231,13 +238,23 @@ function updateHud(dt) {
   $('xpFill').style.width = Math.min(100, P.exp / game.needExp(P.level) * 100) + '%';
   $('lvTag').textContent = 'Lv' + P.level;
   $('stageTag').textContent = `第${G.stage + 1}关`;
-  const left = Math.max(0, S.cfg.dur - S.time);
-  $('timeTag').textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
+  const goal = S.cfg.goal, terr = S.territory;
+  $('terrFill').style.width = Math.min(100, terr / (goal * 1.25) * 100) + '%';
+  $('terrGoal').style.left = (100 / 1.25) + '%';
+  let tt = `${Math.round(terr * 100)}% / 目标 ${Math.round(goal * 100)}%`;
+  if (S.bossOut && !G.bossDown) tt = `守住领地 ${Math.max(0, Math.ceil(90 - S.holdT))} 秒`;
+  $('terrText').textContent = tt;
   const grade = P.cordUnlocked ? G.grade : 1;
   const n = Math.min(G.split, P.maxSplit);
   const cost = P.cost * (grade === 2 ? 2 : 1) * n;
   $('stats').textContent = `土壤${game.soilLabel(S.soil)} · 分裂 -${Math.round(cost * 10) / 10} 生命 · 长度 ${P.reach} 格 · 隐蔽 ${Math.round(P.stealth * 100)}%` +
-    (P.bind ? ` · 缠绕 ${P.bind}` : '') + (P.mat ? ` · 菌毯 ${S.matCount} 格` : '') + (P.precise ? ' · 精准' : ' · 只能定方向');
+    (P.bind ? ` · 缠绕 ${P.bind}` : '') + (P.mat ? ` · 菌毯 ${S.matCount} 格` : '') + (P.myco ? ` · 共生树 ${S.trees}` : '') + (P.precise ? ' · 精准' : ' · 只能定方向');
+  show('sporeBtn', P.sporeShot);
+  if (P.sporeShot) {
+    const sc = game.sporeLeft();
+    $('sporeCd').style.height = (sc > 0 ? sc / game.SPORE_CD * 100 : 0) + '%';
+    $('sporeBtn').classList.toggle('on', !!G.sporeMode);
+  }
   const cd = game.smokeLeft();
   $('smokeCd').style.height = (cd > 0 ? cd / P.smokeCd * 100 : 0) + '%';
   show('splitBtn', P.maxSplit > 1);

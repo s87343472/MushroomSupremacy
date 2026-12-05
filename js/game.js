@@ -37,6 +37,7 @@ const MT = {
   boar: { name: '森林守卫', img: 'forest_guardian', size: 32, hp: 260, speed: 1.2, tier: 5, sense: 99, notice: 1, chew: 0, bite: 12, biteCd: 1.2, nut: 200, boss: true },
 };
 
+// bio：现实中真菌的对应现象，显示在升级卡片上
 export const UPGRADES = [
   { id: 'hp', name: '厚实菌盖', desc: '生命上限 +20，并回复 20', max: 8, apply: P => { P.maxHp += 20; P.hp += 20; } },
   { id: 'grow', name: '疾速生长', desc: '菌丝生长速度 +25%', max: 5, apply: P => { P.grow *= 1.25; } },
@@ -46,22 +47,41 @@ export const UPGRADES = [
   { id: 'absorb', name: '高效分解', desc: '吸收速度 +30%', max: 5, apply: P => { P.absorb *= 1.3; } },
   { id: 'regen', name: '自愈', desc: '每秒回复 0.4 生命', max: 4, apply: P => { P.regen += 0.4; } },
   { id: 'sight', name: '菌丝感知', desc: '视野半径 +1', max: 3, apply: P => { P.sight += 1; } },
-  { id: 'poison', name: '毒菌丝', desc: '啃食菌丝的生物会中毒掉血', max: 2, minLv: 2, apply: P => { P.poison += 1; } },
   { id: 'precise', name: '精准生长', desc: '菌丝停在你松手的位置，不再一路长到底', max: 1, minLv: 3, apply: P => { P.precise = true; } },
-  { id: 'bind', name: '捕食菌丝', desc: '菌丝缠住踩上来的活物并慢慢吸干（缠绕力 +1）', max: 5, minLv: 4, apply: P => { P.bind += 1; } },
   { id: 'split', name: '多重分裂', desc: '一次能放出的菌丝 +1 根（放之前可选根数）', max: 2, minLv: 5, req: P => P.precise, apply: P => { P.maxSplit += 1; } },
-  { id: 'cord', name: '菌索', desc: '解锁粗壮菌索：消耗翻倍，很难被啃断，缠绕力额外 +1', max: 1, minLv: 6, apply: P => { P.cordUnlocked = true; } },
-  { id: 'mat', name: '菌毯', desc: '菌丝覆盖的地面会慢慢织成菌毯：加土壤养分、加速吸收、拖慢怪物。但怪物一踩上就会发现你', max: 1, minLv: 5, apply: P => { P.mat = true; } },
+  { id: 'smoke', name: '马勃孢子云', desc: '孢子云冷却 -20%，范围 +2', max: 3, apply: P => { P.smokeCd *= 0.8; P.smokeR += 2; },
+    bio: '马勃被踩到时会喷出一团烟雾似的孢子' },
+  { id: 'whiteRot', name: '白腐分解', desc: '腐木、残骸、尸体的吸收速度翻倍', max: 1, minLv: 2, apply: P => { P.whiteRot = true; },
+    bio: '白腐菌是极少数能分解木质素的生物，倒木是它的大餐' },
+  { id: 'poison', name: '抗生毒素', desc: '啃食菌丝的生物会中毒掉血', max: 2, minLv: 2, apply: P => { P.poison += 1; },
+    bio: '青霉等真菌会分泌抗生素，抑制周围的竞争者' },
+  { id: 'fusion', name: '菌丝融合', desc: '菌丝碰到别的菌丝会连通成网，一处被啃断，只要还有别的路连着就不会枯萎', max: 1, minLv: 3, apply: P => { P.fusion = true; },
+    bio: '同一株真菌的菌丝相遇会融合，整片菌丝体连成一张网' },
+  { id: 'myco', name: '菌根共生', desc: '菌丝碰到树木就能和它交换养分，每连上一棵树，持续获得经验和生命', max: 2, minLv: 3, apply: P => { P.myco += 1; },
+    bio: '九成以上的植物都和真菌共生：真菌给树送水和矿物质，树回馈糖分' },
+  { id: 'bind', name: '捕虫菌环', desc: '菌丝缠住踩上来的活物并慢慢吸干（缠绕力 +1）', max: 5, minLv: 4, apply: P => { P.bind += 1; },
+    bio: '节丛孢菌会用菌丝圈套住路过的线虫，再把它消化掉' },
+  { id: 'foxfire', name: '狐火', desc: '菌丝发出幽光：视野 +1，并不时引来附近的小型生物。有捕虫菌环时，这就是送上门的食物', max: 1, minLv: 4, apply: P => { P.foxfire = true; P.sight += 1; },
+    bio: '小菇属等真菌会在夜里发绿光，吸引昆虫来帮它传播孢子' },
+  { id: 'sclerotium', name: '菌核', desc: '每关一次：受到致命伤害时缩成菌核休眠，保住 40% 生命并震退周围的生物', max: 1, minLv: 4, apply: P => { P.sclerotium = true; },
+    bio: '环境恶劣时，菌丝会缩成坚硬的菌核休眠，熬过冬天再重新长出来' },
+  { id: 'mat', name: '菌毯', desc: '菌丝覆盖的地面会慢慢织成菌毯：加土壤养分、加速吸收、拖慢怪物。但怪物一踩上就会发现你', max: 1, minLv: 5, apply: P => { P.mat = true; },
+    bio: '落叶层下的菌丝会织成一层白色菌膜，铺满整片地面' },
   { id: 'matSpread', name: '菌毯蔓延', desc: '菌毯铺开速度 +50%', max: 2, minLv: 5, req: P => P.mat, apply: P => { P.matRate *= 1.5; } },
   { id: 'matRot', name: '腐蚀菌毯', desc: '站在菌毯上的生物每秒掉 3 点血，并转化为你的经验', max: 3, minLv: 6, req: P => P.mat, apply: P => { P.matDot += 3; } },
-  { id: 'smoke', name: '浓烟孢子', desc: '孢子烟雾冷却 -20%，范围 +2', max: 3, apply: P => { P.smokeCd *= 0.8; P.smokeR += 2; } },
+  { id: 'sporeShot', name: '孢子弹射', desc: '解锁新技能：把孢子弹到远处（已探索过的地方），长出一个新的小蘑菇，可以从它继续放菌丝', max: 1, minLv: 5, apply: P => { P.sporeShot = true; },
+    bio: '很多蘑菇会把孢子弹射出去，随风落到远处萌发出新的菌落' },
+  { id: 'cord', name: '菌索', desc: '解锁粗壮菌索：消耗翻倍，很难被啃断，缠绕力额外 +1', max: 1, minLv: 6, apply: P => { P.cordUnlocked = true; },
+    bio: '蜜环菌会把菌丝拧成鞋带一样的菌索，能延伸好几米去找木头' },
+  { id: 'cordyceps', name: '虫草寄生', desc: '被你杀死的生物，尸体上会长出新的小蘑菇，并喷出孢子震晕周围的生物', max: 1, minLv: 6, req: P => P.bind > 0 || P.poison > 0 || P.matDot > 0, apply: P => { P.cordyceps = true; },
+    bio: '虫草真菌会侵入昆虫体内，最后从它的尸体上长出子实体' },
 ];
 
 const SKILLS = {
   shell: { name: '甲壳', desc: '本体受到的伤害 -30%', apply: P => { P.armor = Math.min(0.6, P.armor + 0.3); } },
   dew: { name: '露珠护盾', desc: '抵挡一次啃咬，30 秒后恢复', apply: P => { P.dew = true; P.shield = true; } },
-  glow: { name: '夜光菌丝', desc: '视野 +1，吸收 +15%', apply: P => { P.sight += 1; P.absorb *= 1.15; } },
-  poison: { name: '毒菌丝', desc: '啃食菌丝的生物会中毒掉血', apply: P => { P.poison += 1; } },
+  glow: { name: '荧光菌丝', desc: '视野 +1，吸收 +15%', apply: P => { P.sight += 1; P.absorb *= 1.15; } },
+  poison: { name: '抗生毒素', desc: '啃食菌丝的生物会中毒掉血', apply: P => { P.poison += 1; } },
 };
 
 // ---------- 局与关卡 ----------
@@ -80,6 +100,7 @@ export function newRun() {
     dew: false, shield: false, shieldT: 0,
     level: 1, exp: 0, kills: 0, taken: {}, skills: [],
     mat: false, matRate: 0.35, matDot: 0,
+    whiteRot: false, fusion: false, myco: 0, foxfire: false, sclerotium: false, sporeShot: false, cordyceps: false, invulT: 0,
   };
   P.hp = P.maxHp;
   G = { P, stage: 0, totalTime: 0, pendingLv: 0, modal: false, paused: false, over: false, S: null, split: 1, grade: 1, win: false };
@@ -105,6 +126,8 @@ export function startStage(i) {
     foodT: 0, antT: 0, bi: 0, si: 0, bossOut: false, smokeT: 0,
     aim: null, sel: -1, chewMsgT: 0,
     mat: new Float32Array(W * H), matCount: 0, matT: 0,
+    occ: new Uint8Array(W * H), territory: 0, passable: w.map.filter(t => !blocked(t)).length, trees: 0,
+    lureT: 8, sporeT: 0, scleroUsed: false, holdT: 0,
   };
   G.S = S;
   fogCanvas = document.createElement('canvas');
@@ -210,9 +233,24 @@ export function rootAt(i) {
 // ---------- 菌丝 ----------
 function addNode(x, y, parent, grade) {
   const S = G.S;
-  const n = { i: S.nodes.length, x, y, parent, grade, alive: true, wither: 0, born: S.time, children: [] };
+  const n = { i: S.nodes.length, x, y, parent, grade, alive: true, wither: 0, born: S.time, children: [], links: [] };
   S.nodes.push(n);
   if (parent >= 0) S.nodes[parent].children.push(n.i);
+  // 菌丝融合：和附近别的菌丝连通
+  if (G.P.fusion && parent >= 0) {
+    const pp = S.nodes[parent].parent;
+    for (let ty = Math.floor(y) - 1; ty <= Math.floor(y) + 1; ty++) for (let tx = Math.floor(x) - 1; tx <= Math.floor(x) + 1; tx++) {
+      if (!inMap(tx, ty) || n.links.length >= 2) continue;
+      for (const k of S.grid[ty * W + tx]) {
+        const o = S.nodes[k];
+        if (k === parent || k === pp || !live(o) || o.links.length >= 3) continue;
+        if (Math.hypot(o.x - x, o.y - y) > 0.6) continue;
+        n.links.push(k); o.links.push(n.i);
+        burst(x, y, '#9ff8e0', 3);
+        break;
+      }
+    }
+  }
   S.grid[Math.floor(y) * W + Math.floor(x)].push(n.i);
   S.lightDirty = true;
   return n;
@@ -226,6 +264,31 @@ function removeFromGrid(n) {
 
 const live = n => n && n.alive && n.wither <= 0;
 
+// 从所有根（本体和分株）出发，沿菌丝和融合连接找连通部分；连不上的开始枯萎
+function reconnect() {
+  const S = G.S;
+  const seen = new Uint8Array(S.nodes.length);
+  const st = [];
+  for (const n of S.nodes) if (n.parent < 0 && live(n)) { seen[n.i] = 1; st.push(n.i); }
+  while (st.length) {
+    const n = S.nodes[st.pop()];
+    const nb = n.parent >= 0 ? [n.parent, ...n.children, ...n.links] : [...n.children, ...n.links];
+    for (const k of nb) if (!seen[k] && live(S.nodes[k])) { seen[k] = 1; st.push(k); }
+  }
+  for (const n of S.nodes) if (live(n) && !seen[n.i]) n.wither = 2.5;
+}
+
+// 新的根：孢子弹射或虫草寄生长出的小蘑菇
+function plantOutpost(x, y) {
+  const S = G.S;
+  const tx = Math.floor(x), ty = Math.floor(y);
+  if (!inMap(tx, ty) || blocked(S.map[ty * W + tx])) return null;
+  const n = addNode(tx + 0.5, ty + 0.5, -1, 1);
+  n.outpost = true;
+  burst(n.x, n.y, '#f0abfc', 14);
+  return n;
+}
+
 function killNode(n, chewed) {
   const S = G.S;
   if (!n.alive || n.i === 0) return;
@@ -236,12 +299,8 @@ function killNode(n, chewed) {
     burst(n.x, n.y, '#ff6a5a', 6);
     if (S.chewMsgT <= 0) { hooks.toast('菌丝被啃断了！'); S.chewMsgT = 6; }
   }
-  // 断开的下游菌丝开始枯萎
-  const st = [...n.children];
-  while (st.length) {
-    const c = S.nodes[st.pop()];
-    if (c.alive && c.wither <= 0) { c.wither = 2.5; for (const k of c.children) st.push(k); }
-  }
+  if (n.parent < 0 && n.i !== 0) hooks.toast('一个分株小蘑菇被吃掉了');
+  reconnect();
   S.branches = S.branches.filter(b => live(S.nodes[b.last]));
   S.lightDirty = true;
 }
@@ -331,7 +390,7 @@ function computeLight() {
   S.lit.fill(0);
   for (const n of S.nodes) {
     if (!live(n)) continue;
-    const r = n.i === 0 ? P.sight + 1.5 : P.sight;
+    const r = n.i === 0 ? P.sight + 1.5 : n.outpost ? P.sight + 0.8 : P.sight;
     for (let ty = Math.floor(n.y - r); ty <= n.y + r; ty++) for (let tx = Math.floor(n.x - r); tx <= n.x + r; tx++) {
       if (!inMap(tx, ty)) continue;
       const k = ty * W + tx;
@@ -340,8 +399,32 @@ function computeLight() {
     }
   }
   for (const f of S.foods) if (S.lit[Math.floor(f.y) * W + Math.floor(f.x)]) f.seen = true;
+  // 菌根：统计菌丝紧挨着的树
+  S.occ.fill(0);
+  const trees = new Set();
+  for (const n of S.nodes) {
+    if (!live(n)) continue;
+    for (let ty = Math.floor(n.y - 1.3); ty <= n.y + 1.3; ty++) for (let tx = Math.floor(n.x - 1.3); tx <= n.x + 1.3; tx++) {
+      if (!inMap(tx, ty)) continue;
+      const k = ty * W + tx, t = S.map[k];
+      if (t === T.TREE) { if (P.myco && Math.hypot(tx + 0.5 - n.x, ty + 0.5 - n.y) < 1.1 && tx > 1 && ty > 1 && tx < W - 2 && ty < H - 2) trees.add(k); continue; }
+      if (blocked(t)) continue;
+      if ((tx + 0.5 - n.x) ** 2 + (ty + 0.5 - n.y) ** 2 <= 1.69) S.occ[k] = 1;
+    }
+  }
+  S.trees = Math.min(12, trees.size);
+  S.treeSet = trees;
+  updateTerritory();
   S.lightDirty = false;
   updateFog();
+}
+
+function updateTerritory() {
+  const S = G.S;
+  let c = 0;
+  // 领地 = 被菌丝照亮的可通行地面（菌毯也算）
+  for (let k = 0; k < W * H; k++) if ((S.lit[k] || S.mat[k] >= 1) && !blocked(S.map[k])) c++;
+  S.territory = c / S.passable;
 }
 
 function updateFog() {
@@ -382,7 +465,8 @@ function absorbFood(dt) {
       if (n) f.anchor = n.i;
     }
     if (f.anchor < 0) continue;
-    const amt = Math.min(f.nut, P.absorb * f.rate * (onMat(f.x, f.y) ? 1.5 : 1) * dt);
+    const rot = P.whiteRot && (f.spr === 'rotting_plant' || f.spr === 'animal_carcass' || f.type === 'corpse') ? 2 : 1;
+    const amt = Math.min(f.nut, P.absorb * f.rate * rot * (onMat(f.x, f.y) ? 1.5 : 1) * dt);
     f.nut -= amt;
     gainExp(amt);
     heal(amt * 0.5);
@@ -422,6 +506,7 @@ function heal(a) { const P = G.P; P.hp = Math.min(P.maxHp, P.hp + a); }
 
 function damageCore(dmg, m, silent) {
   const P = G.P, S = G.S;
+  if (P.invulT > 0) return;
   if (!silent && P.shield) {
     P.shield = false; P.shieldT = 30;
     if (m) m.stun = 1.5;
@@ -588,6 +673,7 @@ function updateMat(dt) {
     d[k * 4 + 3] = M[k] >= 1 ? 95 : M[k] * 55;
   }
   matCtx.putImageData(matImg, 0, 0);
+  updateTerritory();
 }
 
 function damageMon(m, d) {
@@ -602,6 +688,12 @@ function killMonster(m) {
   burst(m.x, m.y, '#e0c0ff', 14);
   S.foods.push({ type: 'corpse', spr: m.type + '_dead', name: mt.name + '尸体', x: m.x, y: m.y, nut: mt.nut, max: mt.nut, rate: 1.2, r: 0.6, anchor: -1, seen: true, sparkT: 0 });
   if (mt.boss) { hooks.toast('森林守卫倒下了！整片森林都在你的菌丝之下。', 5); G.bossDown = true; }
+  else if (G.P.cordyceps) {
+    if (plantOutpost(m.x, m.y)) {
+      for (const o of S.monsters) if (!o.dead && o !== m && Math.hypot(o.x - m.x, o.y - m.y) < 3 && !MT[o.type].boss) { o.stun = 2; goReturn(o); }
+      burst(m.x, m.y, '#e9d5ff', 16);
+    }
+  }
 }
 
 function updateMonster(m, dt) {
@@ -726,7 +818,7 @@ export function useSmoke() {
     const a = R() * Math.PI * 2, s = 1 + R() * P.smokeR * 0.8;
     S.parts.push({ x: core.x, y: core.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1.2, max: 1.2, col: R() < 0.5 ? '#b48cff' : '#e2d0ff', size: 2 });
   }
-  hooks.toast('孢子烟雾！附近的生物暂时迷失了方向');
+  hooks.toast('孢子云！附近的生物暂时迷失了方向');
 }
 
 // ---------- 主循环 ----------
@@ -750,6 +842,22 @@ export function update(dt) {
   heal(SOIL_HEAL * (S.soil + S.matCount * 0.02) * dt);
   gainExp(SOIL_EXP * (S.soil + S.matCount * 0.03) / P.level * dt);
 
+  if (P.invulT > 0) P.invulT -= dt;
+  if (S.sporeT > 0) S.sporeT -= dt;
+  // 菌根共生：每连上一棵树持续获得养分
+  if (P.myco && S.trees) { gainExp(0.1 * P.myco * S.trees * dt); heal(0.08 * P.myco * S.trees * dt); }
+  // 狐火：不时引来附近的小型生物
+  if (P.foxfire) {
+    S.lureT -= dt;
+    if (S.lureT <= 0) {
+      S.lureT = 8;
+      const cand = S.monsters.filter(m => !m.dead && MT[m.type].tier <= 2 && (m.state === 'patrol' || m.state === 'return'));
+      for (const m of cand) {
+        const n = nearestNode(m.x, m.y, 10);
+        if (n) { m.state = 'alert'; m.alertT = 0.5; m.target = n; break; }
+      }
+    }
+  }
   growBranches(dt);
   for (const n of S.nodes) if (n.alive && n.wither > 0) {
     n.wither -= dt;
@@ -764,16 +872,30 @@ export function update(dt) {
   if (S.antT >= sp.antEvery) { S.antT = 0; if (S.monsters.filter(m => m.type === 'ant' && !m.dead).length < sp.antMax) spawnMonster('ant'); }
   if (S.bi < sp.beetleAt.length && S.time >= sp.beetleAt[S.bi]) { S.bi++; spawnMonster('beetle'); }
   if (S.si < sp.slugAt.length && S.time >= sp.slugAt[S.si]) { S.si++; spawnMonster('slug'); hooks.toast('一只苔藓史莱姆滑进了这片林子……'); }
-  if (sp.bossAt && !S.bossOut && S.time >= sp.bossAt) { S.bossOut = true; spawnMonster('boar'); hooks.toast('森林守卫苏醒了！它会直奔你的本体', 5); }
+
   S.foodT += dt;
   if (S.foodT >= S.cfg.foodEvery) { S.foodT = 0; if (S.foods.length < S.cfg.food + 20) spawnFood(false); }
 
   for (const m of S.monsters) if (!m.dead) updateMonster(m, dt);
   S.monsters = S.monsters.filter(m => !m.dead);
 
+  if (P.hp <= 0 && P.sclerotium && !S.scleroUsed) {
+    // 菌核休眠：保住一口气
+    S.scleroUsed = true;
+    P.hp = P.maxHp * 0.4; P.invulT = 3;
+    const c = S.nodes[0];
+    for (const m of S.monsters) if (Math.hypot(m.x - c.x, m.y - c.y) < 5) { m.stun = 3; if (!MT[m.type].boss) goReturn(m); }
+    burst(c.x, c.y, '#fde68a', 24);
+    hooks.toast('菌核休眠！你缩成一团熬过了这一击', 3.5);
+  }
   if (P.hp <= 0) { P.hp = 0; G.over = true; G.win = false; hooks.end(); return; }
-  if (G.bossDown || S.time >= S.cfg.dur) {
-    if (G.stage >= STAGES.length - 1) { G.over = true; G.win = true; hooks.end(); return; }
+  const goal = S.cfg.goal;
+  if (S.cfg.spawn.boss) {
+    // 最后一关：领地达标惊醒守卫；击倒它，或在它面前守住领地 90 秒
+    if (!S.bossOut && S.territory >= goal) { S.bossOut = true; spawnMonster('boar'); hooks.toast('你的菌网惊醒了森林守卫！击倒它，或守住领地 90 秒', 5); }
+    if (S.bossOut && !G.bossDown && S.territory >= goal) S.holdT += dt;
+    if (G.bossDown || S.holdT >= 90) { G.over = true; G.win = true; hooks.end(); return; }
+  } else if (S.territory >= goal) {
     G.modal = true;
     hooks.stageClear();
     return;
@@ -901,6 +1023,10 @@ export function render(now) {
       const path = n.wither > 0 ? paths.w : n.grade === 2 ? paths.c : paths.n;
       path.moveTo(p.x * 16, p.y * 16); path.lineTo(n.x * 16, n.y * 16);
     }
+    for (const n of S.nodes) {
+      if (!n.alive || !n.links.length || !vis(n.x, n.y)) continue;
+      for (const k of n.links) if (k < n.i) { const o = S.nodes[k]; if (o.alive) { paths.n.moveTo(o.x * 16, o.y * 16); paths.n.lineTo(n.x * 16, n.y * 16); } }
+    }
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = 'rgba(94,234,212,' + pulse + ')'; ctx.lineWidth = 4.5; ctx.stroke(paths.n);
@@ -910,6 +1036,19 @@ export function render(now) {
     ctx.strokeStyle = 'rgba(120,120,110,0.6)'; ctx.lineWidth = 1.2; ctx.stroke(paths.w);
     ctx.fillStyle = '#ffffff';
     for (const b of S.branches) ctx.fillRect(b.x * 16 - 1.5, b.y * 16 - 1.5, 3, 3);
+
+    // 分株小蘑菇
+    for (const n of S.nodes) {
+      if (!n.outpost || !live(n) || !vis(n.x, n.y)) continue;
+      const im = IMG.mushroom_player, w = 13, h = w * im.height / im.width;
+      shadow(n.x * 16, n.y * 16 + 1, 5);
+      ctx.drawImage(im, n.x * 16 - w / 2, n.y * 16 - h + 3, w, h);
+    }
+    // 菌根：被连上的树发出淡淡的光
+    if (P.myco && S.treeSet) {
+      ctx.fillStyle = 'rgba(190,242,100,' + (0.12 + 0.06 * Math.sin(t * 2)) + ')';
+      for (const k of S.treeSet) { const x = k % W, y = (k / W) | 0; if (vis(x, y)) { ctx.beginPath(); ctx.arc(x * 16 + 8, y * 16 + 8, 10, 0, Math.PI * 2); ctx.fill(); } }
+    }
 
     // 本体
     const c = S.nodes[0];
@@ -925,6 +1064,7 @@ export function render(now) {
     shadow(c.x * 16, c.y * 16 + 2, w * 0.4);
     ctx.drawImage(A.img, fi * A.w, 0, A.w, A.h, c.x * 16 - w / 2, c.y * 16 - h + 5, w, h);
     if (G.hurtT > 0) { ctx.fillStyle = 'rgba(255,60,40,0.3)'; ctx.beginPath(); ctx.arc(c.x * 16, c.y * 16 - h / 2 + 5, w / 2, 0, Math.PI * 2); ctx.fill(); }
+    if (P.invulT > 0) { ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c.x * 16, c.y * 16 - 6, 18, 0, Math.PI * 2); ctx.stroke(); }
     if (P.shield) {
       ctx.strokeStyle = 'rgba(140,220,255,' + (0.6 + 0.3 * Math.sin(t * 4)) + ')';
       ctx.lineWidth = 1;
@@ -1049,7 +1189,7 @@ function attachInput() {
       mode = 'pan';
       if (S.phase === 'play' && !G.paused && !G.modal) {
         const w = toWorld(e.clientX, e.clientY);
-        const n = nearestNode(w.x, w.y, Math.max(0.9, 26 / (G.zoom * 16)));
+        const n = G.sporeMode ? null : nearestNode(w.x, w.y, Math.max(0.9, 26 / (G.zoom * 16)));
         if (n) { mode = 'aim'; S.aim = { from: n, tx: w.x, ty: w.y }; }
       }
     } else if (pointers.size === 2) {
@@ -1081,7 +1221,10 @@ function attachInput() {
     if (!G || !pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
     const S = G.S;
-    if (mode === 'aim' && S.aim && e.type === 'pointerup') {
+    if (G.sporeMode && mode === 'pan' && downAt && downAt.moved < 10 && S.phase === 'play' && e.type === 'pointerup') {
+      const w = toWorld(e.clientX, e.clientY);
+      shootSpore(w.x, w.y);
+    } else if (mode === 'aim' && S.aim && e.type === 'pointerup') {
       startBranches(S.aim.from, S.aim.tx, S.aim.ty);
     } else if (mode === 'pan' && downAt && downAt.moved < 10 && S.phase === 'site' && e.type === 'pointerup') {
       const w = toWorld(e.clientX, e.clientY);
@@ -1114,6 +1257,25 @@ export function focusCore() {
   if (!G || !G.S.nodes.length) return;
   G.cam = { x: G.S.nodes[0].x, y: G.S.nodes[0].y };
   G.zoom = Math.max(G.zoom, defaultZoom());
+}
+
+export const SPORE_COST = 12, SPORE_CD = 40, SPORE_RANGE = 14;
+export function sporeLeft() { return G && G.S ? Math.max(0, G.S.sporeT) : 0; }
+
+function shootSpore(x, y) {
+  const S = G.S, P = G.P;
+  G.sporeMode = false;
+  const tx = Math.floor(x), ty = Math.floor(y);
+  if (!inMap(tx, ty) || !S.explored[ty * W + tx]) { hooks.toast('只能弹到探索过的地方'); return; }
+  if (blocked(S.map[ty * W + tx])) { hooks.toast('那里长不了蘑菇'); return; }
+  const n = nearestNode(x, y, SPORE_RANGE);
+  if (!n) { hooks.toast('太远了，孢子弹不到（最远 ' + SPORE_RANGE + ' 格）'); return; }
+  if (P.hp <= SPORE_COST + 1) { hooks.toast('生命不足'); return; }
+  P.hp -= SPORE_COST;
+  S.sporeT = SPORE_CD;
+  for (let i = 0; i < 12; i++) S.parts.push({ x: n.x + (x - n.x) * i / 12, y: n.y + (y - n.y) * i / 12 - Math.sin(i / 12 * Math.PI) * 2, vx: 0, vy: 0, life: 0.6 + i * 0.03, max: 1, col: '#f0abfc', size: 2 });
+  plantOutpost(x, y);
+  hooks.toast('孢子落地，长出了一个分株小蘑菇');
 }
 
 export function smokeLeft() { return G && G.S ? Math.max(0, G.S.smokeT) : 0; }
