@@ -458,17 +458,50 @@ function rayEnd(x, y, dx, dy, len) {
   return { x: px, y: py, len: d, hit };
 }
 
+function linkNodes(a, b) {
+  if (a === b || a.links.includes(b.i)) return;
+  a.links.push(b.i); b.links.push(a.i);
+  burst(a.x, a.y, '#9ff8e0', 5);
+  G.S.routeDirty = true;
+}
+
+// 松手位置落在另一段菌丝、结点或蘑菇上：直接长过去接上（搭桥）
+function linkTarget(from, tx, ty) {
+  const S = G.S, P = G.P;
+  const near = new Set([from.i, ...nbrs(from)]);
+  const r = Math.max(0.9, 26 / (G.zoom * 16));
+  let best = null, bd = 1e9;
+  for (let y = Math.floor(ty - r); y <= ty + r; y++) for (let x = Math.floor(tx - r); x <= tx + r; x++) {
+    if (!inMap(x, y)) continue;
+    for (const k of S.grid[y * W + x]) {
+      const n = S.nodes[k];
+      if (!live(n) || near.has(k)) continue;
+      const d = Math.hypot(n.x - tx, n.y - ty) - (n.links.length || n.shroom ? 0.4 : 0); // 优先结点和蘑菇
+      if (d < r && d < bd && Math.hypot(n.x - from.x, n.y - from.y) <= P.reach + 0.6) { bd = d; best = n; }
+    }
+  }
+  return best;
+}
+
 export function planBranches(from, tx, ty) {
   const P = G.P;
   const dx = tx - from.x, dy = ty - from.y, dist = Math.hypot(dx, dy);
   if (dist < 0.6) return null;
+  const tgt = linkTarget(from, tx, ty);
+  if (tgt) {
+    const d = Math.hypot(tgt.x - from.x, tgt.y - from.y), ux = (tgt.x - from.x) / d, uy = (tgt.y - from.y) / d;
+    const r = rayEnd(from.x, from.y, ux, uy, Math.max(0.5, d - 0.3));
+    const ok = P.hp > P.cost && r.len >= d - 0.9;
+    return { rays: [{ dx: ux, dy: uy, ...r }], cost: P.cost, ok, link: tgt, blockedLink: !ok && P.hp > P.cost };
+  }
   const base = Math.atan2(dy, dx);
   const n = Math.min(G.split, P.maxSplit);
   const offs = n === 1 ? [0] : n === 2 ? [-0.22, 0.22] : [-0.38, 0, 0.38];
   const len = P.precise ? Math.min(dist, P.reach) : P.reach;
   const cost = P.cost * n;
+  const farLink = dist > P.reach + 0.6 && !!nearestNode(tx, ty, Math.max(0.9, 26 / (G.zoom * 16)), q => q !== from);
   const rays = offs.map(o => { const a = base + o; return { dx: Math.cos(a), dy: Math.sin(a), ...rayEnd(from.x, from.y, Math.cos(a), Math.sin(a), len) }; });
-  return { rays, cost, ok: P.hp > cost && rays.some(r => r.len >= 0.5) };
+  return { rays, cost, ok: P.hp > cost && rays.some(r => r.len >= 0.5), farLink };
 }
 
 export function __start(a, b, c) { return startBranches(a, b, c); }
@@ -477,11 +510,12 @@ function startBranches(from, tx, ty) {
   const S = G.S, P = G.P;
   const plan = planBranches(from, tx, ty);
   if (!plan) return;
-  if (!plan.ok) { hooks.toast(P.hp <= plan.cost ? '生命不足，无法分裂菌丝' : '这个方向长不过去'); return; }
+  if (!plan.ok) { hooks.toast(P.hp <= plan.cost ? '生命不足，无法分裂菌丝' : plan.blockedLink ? '中间有障碍，连不过去' : '这个方向长不过去'); return; }
   P.hp -= plan.cost;
   hooks.sfx('grow');
   floater(from.x, from.y - 0.6, '-' + fmt(plan.cost), '#ff8a7a');
-  for (const r of plan.rays) if (r.len >= 0.5) S.branches.push({ last: from.i, x: from.x, y: from.y, dx: r.dx, dy: r.dy, remain: r.len, acc: 0 });
+  for (const r of plan.rays) if (r.len >= 0.5) S.branches.push({ last: from.i, x: from.x, y: from.y, dx: r.dx, dy: r.dy, remain: r.len, acc: 0, target: plan.link ? plan.link.i : null });
+  if (plan.link) hooks.toast('菌丝正在长过去连接', 1.5);
 }
 
 function growBranches(dt) {
@@ -496,8 +530,13 @@ function growBranches(dt) {
       const tx = Math.floor(nx), ty = Math.floor(ny);
       if (!inMap(tx, ty) || blocked(S.map[ty * W + tx])) { b.remain = 0; break; }
       b.wob = (b.wob || 0) * 0.6 + (R() - 0.5) * 0.22;
-      const n = addNode(nx - b.dy * b.wob, ny + b.dx * b.wob, b.last);
+      const n = addNode(nx - (b.target != null ? 0 : b.dy * b.wob), ny + (b.target != null ? 0 : b.dx * b.wob), b.last);
       b.last = n.i; b.x = nx; b.y = ny; b.remain -= 0.5;
+      if (b.target != null) {
+        const tn = S.nodes[b.target];
+        if (!live(tn)) { b.remain = 0; break; }
+        if (Math.hypot(tn.x - n.x, tn.y - n.y) <= 0.8 || b.remain <= 0) { if (Math.hypot(tn.x - n.x, tn.y - n.y) <= 1) linkNodes(n, tn); b.remain = 0; break; }
+      }
     }
   }
   S.branches = S.branches.filter(b => b.remain > 0);
@@ -988,6 +1027,13 @@ function killMonster(m) {
       const n = addNode(tx + 0.5, ty + 0.5, -1);
       addShroom('receiver', n, true);
       inRange(m.x, m.y, 3, o => { if (!MT[o.type].boss) o.stun = 2; });
+      // 3 格内有菌丝就免费长一根过去接上
+      const t = nearestNode(n.x, n.y, 3.2, q => q !== n);
+      if (t) {
+        const d = Math.hypot(t.x - n.x, t.y - n.y);
+        if (d <= 1) linkNodes(n, t);
+        else S.branches.push({ last: n.i, x: n.x, y: n.y, dx: (t.x - n.x) / d, dy: (t.y - n.y) / d, remain: d, acc: 0, target: t.i });
+      }
     }
   }
 }
@@ -1799,16 +1845,24 @@ export function render(now) {
     ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.beginPath(); ctx.arc(a.x, a.y, 10, 0, 6.28); ctx.fill();
     if (plan) {
       ctx.setLineDash([6, 5]); ctx.lineWidth = 2;
+      if (plan.link) {
+        const tp = toScreen(plan.link.x, plan.link.y);
+        ctx.setLineDash([]);
+        ctx.strokeStyle = plan.ok ? 'rgba(103,232,249,0.95)' : 'rgba(255,100,90,0.95)';
+        ctx.beginPath(); ctx.arc(tp.x, tp.y, 9, 0, 6.28); ctx.stroke();
+        ctx.setLineDash([6, 5]);
+      }
       for (const r of plan.rays) {
         const b = toScreen(r.x, r.y);
-        ctx.strokeStyle = plan.ok ? 'rgba(230,255,220,0.95)' : 'rgba(255,100,90,0.95)';
+        ctx.strokeStyle = !plan.ok ? 'rgba(255,100,90,0.95)' : plan.link ? 'rgba(103,232,249,0.95)' : 'rgba(230,255,220,0.95)';
         ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
         if (r.hit) { ctx.fillStyle = '#ff8a6a'; ctx.fillRect(b.x - 3, b.y - 3, 6, 6); }
       }
       ctx.setLineDash([]);
       const e = toScreen(S.aim.tx, S.aim.ty);
       ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = plan.ok ? '#ffd0c8' : '#ff6a5a';
-      ctx.fillText('-' + fmt(plan.cost) + ' 生命', e.x, e.y - 22);
+      ctx.fillText((plan.link ? '连接 ' : '') + '-' + fmt(plan.cost) + ' 生命', e.x, e.y - 22);
+      if (plan.farLink) { ctx.fillStyle = '#fca5a5'; ctx.font = '12px sans-serif'; ctx.fillText('太远，连不上（最远 ' + fmt(P.reach) + ' 格）', e.x, e.y - 40); }
     }
   }
 }
@@ -1828,7 +1882,8 @@ function attachInput() {
       mode = 'pan';
       if (S.phase === 'play' && !G.paused && !G.modal && !G.plantType) {
         const w = toWorld(e.clientX, e.clientY);
-        const n = nearestNode(w.x, w.y, Math.max(0.9, 26 / (G.zoom * 16)));
+        const rr = Math.max(0.9, 26 / (G.zoom * 16));
+        const n = nearestNode(w.x, w.y, rr * 1.2, q => q.links.length > 0 || isReceiver(q)) || nearestNode(w.x, w.y, rr);
         if (n) { mode = 'aim'; S.aim = { from: n, tx: w.x, ty: w.y }; }
       }
     } else if (pointers.size === 2) {
