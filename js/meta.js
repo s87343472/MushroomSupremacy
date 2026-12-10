@@ -70,8 +70,20 @@ function load() {
 
 function fresh() { return { version: META_VERSION, spores: 0, talents: {}, spent: {}, runs: 0, wins: 0, best: 0 }; }
 
+// 每次保存序号 +1；云存档（B站 Toy）按序号判断哪份更新
+export const metaHooks = { onSave: null };
 export function saveMeta() {
+  meta.seq = (meta.seq || 0) + 1;
   try { localStorage.setItem(KEY, JSON.stringify(meta)); } catch (e) { /* 隐私模式等 */ }
+  if (metaHooks.onSave) metaHooks.onSave(JSON.stringify(meta));
+}
+// 用云端那份替换本地（云端更新时）
+export function adoptMeta(d) {
+  if (!d || typeof d.spores !== 'number' || (d.seq || 0) <= (meta.seq || 0)) return false;
+  for (const k of Object.keys(meta)) delete meta[k];
+  Object.assign(meta, { talents: {}, spent: {}, runs: 0, wins: 0, best: 0 }, d);
+  try { localStorage.setItem(KEY, JSON.stringify(meta)); } catch (e) { /* 忽略 */ }
+  return true;
 }
 
 export function resetMeta() {

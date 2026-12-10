@@ -1,7 +1,8 @@
 // 界面与流程
 import { loadAssets, IMG } from './sprites.js';
 import { STAGE_COUNT, stageConfig } from './world.js';
-import { meta, saveMeta, TALENTS, BRANCHES, TIER_REQ, talentCost, rank, buyTalent, branchSpent, tierOpen, resetMeta } from './meta.js';
+import * as toy from './toy.js';
+import { metaHooks, adoptMeta, meta, saveMeta, TALENTS, BRANCHES, TIER_REQ, talentCost, rank, buyTalent, branchSpent, tierOpen, resetMeta } from './meta.js';
 import { VERSION, CHANGELOG } from './version.js';
 import { sfx, buzz, sfxState } from './sfx.js';
 import * as game from './game.js';
@@ -447,6 +448,7 @@ game.hooks.stageClear = () => {
 };
 
 $('nextBtn').onclick = () => {
+  if (toy.inToy()) toy.queueScore('far', game.G.stage + 2);
   show('stageClear', false);
   game.nextStage();
   enterSitePhase();
@@ -462,6 +464,10 @@ game.hooks.end = () => {
   meta.best = Math.max(meta.best || 0, G.win ? STAGE_COUNT : G.stage + 1);
   if (G.win) meta.wins = (meta.wins || 0) + 1;
   saveMeta();
+  if (toy.inToy()) {
+    toy.queueScore('far', G.win ? STAGE_COUNT : G.stage + 1);
+    if (G.win) toy.queueScore('fast', -Math.round(G.totalTime));
+  }
   $('endTitle').textContent = G.win ? '你称霸了整片魔法森林！' : '菌网枯萎了……';
   $('endText').textContent = G.win ? '四十片森林都长满了你的菌丝。' : '孢子随风散开，下一次会长得更好。';
   const m = Math.floor(G.totalTime / 60), s = Math.floor(G.totalTime % 60);
@@ -476,6 +482,45 @@ game.hooks.end = () => {
   refreshTitle();
   show('end');
 };
+
+// ---------- B站 Toy：云存档、排行榜、分享、安全区 ----------
+let cloudTimer = 0;
+metaHooks.onSave = str => { clearTimeout(cloudTimer); cloudTimer = setTimeout(() => toy.cloudSave('meta', str), 1500); };
+(async () => {
+  if (!toy.inToy()) return;
+  toy.watchSafeArea();
+  $('privacyText').textContent = '在 B站里玩时，孢子和天赋会存到你的 B站账号下（只有本游戏能读），换手机也不会丢；局内进度仍保存在当前设备。排行榜只显示你的 B站昵称和头像。';
+  const s = await toy.cloudLoad('meta');
+  if (s) { try { if (adoptMeta(JSON.parse(s))) { refreshTitle(); game.hooks.toast('已同步你在 B站账号里的孢子和天赋', 3); } } catch (e) { /* 坏数据忽略 */ } }
+  else if ((meta.seq || 0) > 0) toy.cloudSave('meta', JSON.stringify(meta)); // 云端还没有：把本地进度传上去
+  const rk = await toy.can('getRankList');
+  show('rankBtn', rk); show('endRankBtn', rk);
+  show('shareBtn', await toy.can('share'));
+  toy.flushScores();
+})();
+
+let rankKind = 'far', rankPeriod = 'all';
+async function renderRanks() {
+  const tabs = $('rankTabs');
+  tabs.innerHTML = '';
+  const mk = (txt, on, fn) => { const b = document.createElement('button'); b.className = 'small' + (on ? ' on' : ''); b.textContent = txt; b.onclick = fn; tabs.appendChild(b); };
+  for (const k of Object.keys(toy.BOARDS)) mk(toy.BOARDS[k].name, k === rankKind, () => { rankKind = k; renderRanks(); });
+  for (const [p, n] of [['all', '总榜'], ['week', '本周']]) mk(n, p === rankPeriod, () => { rankPeriod = p; renderRanks(); });
+  $('rankMine').textContent = '读取中…';
+  $('rankList').innerHTML = '';
+  await toy.flushScores();
+  const r = await toy.rankList(rankKind, rankPeriod);
+  const B = toy.BOARDS[rankKind];
+  if (!r || r.error) { $('rankMine').textContent = '排行榜暂时读不到，稍后再试'; return; }
+  const mine = r.mine && r.mine.ranked ? `你排第 ${r.mine.rank} 名（${B.fmt(r.mine.score)}）` : (rankKind === 'fast' ? '通关一次就能上榜' : '打完一局就能上榜');
+  $('rankMine').textContent = (r.total != null ? `共 ${r.total} 人上榜 · ` : '') + mine;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  $('rankList').innerHTML = r.list.length ? r.list.map(it => `<div class="rk"><span class="no">${it.rank}</span><img src="${esc(it.avatar || '')}" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><span class="nm">${esc(it.nickname || '')}</span><span class="sc">${B.fmt(it.score)}</span></div>`).join('')
+    : '<p class="sub">还没有人上榜</p>';
+}
+$('rankBtn').onclick = () => { openOverlay('ranks'); renderRanks(); };
+$('endRankBtn').onclick = () => { openOverlay('ranks'); renderRanks(); };
+$('shareBtn').onclick = () => toy.share();
 
 // ---------- 主循环 ----------
 let last = performance.now();
