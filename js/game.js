@@ -14,7 +14,7 @@ let canvas, ctx, dpr = 1, vw = 0, vh = 0;
 let fogCanvas, fogCtx, fogImg, matCanvas, matCtx, matImg;
 
 export const SOIL_EXP = 0.3, SOIL_HEAL = 0.18;
-export function needExp(lv) { return Math.round(12 + 9 * Math.pow(lv, 1.42)); }
+export function needExp(lv) { return Math.round(20 + 12 * Math.pow(lv, 1.55)); }
 
 // ---------- 食物 ----------
 const FOOD = {
@@ -53,34 +53,34 @@ const MT = {
 
 // ---------- 地上菇 ----------
 export const TT = {
-  receiver: { name: '小蘑菇', cost: 12, hp: 25, size: 16, desc: '营养中转站：附近的营养送到这里就算数' },
+  receiver: { name: '小蘑菇', cost: 12, hp: 25, size: 16, desc: '收食物的小站：附近菌丝吃到的东西送到这里也算数' },
   shooter: { name: '孢子射手', cost: 35, hp: 30, size: 20, range: 4, dmg: 5, cd: 0.9, desc: '向最近的敌人喷射孢子' },
   fog: { name: '毒雾菇', cost: 55, hp: 35, size: 20, range: 2.5, dps: 3, cd: 2, desc: '周期性放出毒雾，周围敌人持续掉血' },
-  halluc: { name: '致幻菇', cost: 60, hp: 30, size: 21, range: 3, cd: 7, desc: '喷出致幻孢子，周围敌人迷失方向乱走' },
-  bind: { name: '缠绕菇', cost: 55, hp: 40, size: 21, range: 2.2, dps: 3, desc: '伸出菌索缠住附近的敌人，越缠越虚' },
+  halluc: { name: '致幻菇', cost: 60, hp: 30, size: 21, range: 3, cd: 7, desc: '喷出致幻孢子，让最近的一个敌人迷失方向乱走' },
+  bind: { name: '缠绕菇', cost: 55, hp: 40, size: 21, range: 2.2, dps: 3, desc: '伸出菌索缠住附近一个敌人，越缠越虚' },
   glow: { name: '光菇', cost: 60, hp: 140, size: 25, armor: 0.3, taunt: 5, desc: '血厚皮硬，会发光，把附近的敌人都吸引过来' },
-  trap: { name: '陷阱菇', cost: 40, hp: 20, size: 18, trigger: 1.1, dmg: 30, aoe: 1.6, rearm: 12, desc: '藏起来不会被攻击，敌人靠近就炸开' },
+  trap: { name: '陷阱菇', cost: 40, hp: 20, size: 18, trigger: 1.1, dmg: 30, aoe: 1.6, rearm: 12, desc: '藏起来不会被攻击，敌人踩上去就炸，只伤这一个' },
   decoy: { name: '替身菇', cost: 0, hp: 60, size: 21, taunt: 7, desc: '' },
 };
-const ATTACK_T = ['shooter', 'fog', 'halluc', 'bind'];
+export const ATTACK_T = ['shooter', 'fog', 'halluc', 'bind'];
 
 // ---------- 升级 ----------
 const hasTower = P => Object.keys(P.towers).some(k => k !== 'receiver');
-const hasAttack = P => ATTACK_T.some(k => P.towers[k]);
+export const hasAttack = P => ATTACK_T.some(k => P.towers[k]);
 export const UPGRADES = [
   // 通用（不占特性槽）
   { id: 'hp', name: '厚实菌盖', desc: '生命上限 +12，并回复 12', max: 6, apply: P => { P.maxHp += 12; P.hp += 12; } },
   { id: 'grow', name: '疾速生长', desc: '菌丝生长速度 +20%', max: 4, apply: P => { P.grow *= 1.2; } },
   { id: 'reach', name: '长程菌丝', desc: '菌丝长度 +1 格', max: 4, apply: P => { P.reach += 1; } },
-  { id: 'cost', name: '节约分裂', desc: '分裂消耗 -1 生命', max: 3, apply: P => { P.cost = Math.max(2.5, P.cost - 1); } },
-  { id: 'absorb', name: '高效分解', desc: '吸收速度 +20%', max: 4, apply: P => { P.absorb *= 1.2; } },
-  { id: 'regen', name: '自愈', desc: '本体每秒回复 0.2 生命', max: 3, apply: P => { P.regen += 0.2; } },
-  { id: 'sight', name: '菌丝感知', desc: '视野半径 +1', max: 2, apply: P => { P.sight += 1; } },
+  { id: 'cost', name: '节约分裂', desc: '每放一次菌丝少花 1 点生命', max: 3, apply: P => { P.cost = Math.max(2.5, P.cost - 1); } },
+  { id: 'absorb', name: '高效分解', desc: '菌丝吃食物更快 +20%', max: 4, apply: P => { P.absorb *= 1.2; } },
+  { id: 'regen', name: '自愈', desc: '蘑菇本体每秒自动回 0.2 点生命', max: 3, apply: P => { P.regen += 0.2; } },
+  { id: 'sight', name: '菌丝感知', desc: '能看到更远（视野 +1 格）', max: 2, apply: P => { P.sight += 1; } },
   { id: 'stealth', name: '潜伏', desc: '地上的蘑菇更难被发现（隐蔽 +8%）', max: 4, apply: P => { P.stealth = Math.min(0.6, P.stealth + 0.08); } },
   { id: 'grab', name: '须状菌丝', desc: '细须能够到更远的食物和战利品（范围 +1 格）。细须吸收比菌丝直接接触慢一半以上', max: 3, apply: P => { P.grab += 1; },
     bio: '菌丝尖端会朝着养分的方向弯曲生长，主动去“够”食物' },
-  { id: 'transport', name: '养分快运', desc: '营养在菌丝里的运输速度 +30%', max: 3, apply: P => { P.transport *= 1.3; } },
-  { id: 'nutri', name: '丰收', desc: '每份营养换到的养分 +15%（养分用来种菇）', max: 4, apply: P => { P.nutriMul += 0.15; } },
+  { id: 'transport', name: '养分快运', desc: '吃到的东西沿菌丝运回蘑菇更快 +30%', max: 3, apply: P => { P.transport *= 1.3; } },
+  { id: 'nutri', name: '丰收', desc: '同样的食物换到更多养分 +15%（养分用来种地上菇）', max: 4, apply: P => { P.nutriMul += 0.15; } },
   { id: 'precise', name: '精准生长', desc: '菌丝停在你松手的位置，不再一路长到底', max: 1, minLv: 3, apply: P => { P.precise = true; } },
   { id: 'split', name: '多重分裂', desc: '一次能放出的菌丝 +1 根（放之前可选根数）', max: 2, minLv: 5, req: P => P.precise, apply: P => { P.maxSplit += 1; } },
   // 进攻菇
@@ -90,7 +90,7 @@ export const UPGRADES = [
     bio: '很多真菌会分泌毒素，抑制周围的生物' },
   { id: 't_halluc', name: '致幻菇', desc: '解锁地上菇：致幻菇，让周围敌人迷失方向', max: 1, minLv: 4, apply: P => { P.towers.halluc = true; },
     bio: '裸盖菇等真菌含有致幻成分，动物吃了会神志不清' },
-  { id: 't_bind', name: '缠绕菇', desc: '解锁地上菇：缠绕菇，缠住附近敌人并慢慢吸干', max: 3, minLv: 3, apply: P => { P.towers.bind = true; P.bindLv = (P.bindLv || 0) + 1; },
+  { id: 't_bind', name: '缠绕菇', desc: '解锁地上菇：缠绕菇，缠住一个敌人并慢慢吸干；再选可多缠 1 个', max: 3, minLv: 3, apply: P => { P.towers.bind = true; P.bindLv = (P.bindLv || 0) + 1; },
     bio: '节丛孢菌会用菌丝圈套住路过的线虫，再把它消化掉' },
   { id: 'tw_dmg', name: '孢子强化', desc: '进攻菇伤害 +15%', max: 5, req: hasAttack, apply: P => { P.dmgMul += 0.15; } },
   { id: 'tw_speed', name: '快速成熟', desc: '进攻菇攻击速度 +10%', max: 4, req: hasAttack, apply: P => { P.spdMul *= 1.1; } },
@@ -123,11 +123,11 @@ export const UPGRADES = [
     bio: '九成以上的植物都和真菌共生：真菌给树送水和矿物质，树回馈糖分' },
   { id: 'whiteRot', name: '白腐分解', desc: '腐木、残骸、尸体的吸收速度翻倍', max: 1, minLv: 2, apply: P => { P.whiteRot = true; },
     bio: '白腐菌是极少数能分解木质素的生物，倒木是它的大餐' },
-  { id: 'fusion', name: '通透隔膜', desc: '营养运输速度 +50%', max: 1, minLv: 3, apply: P => { P.transport *= 1.5; },
+  { id: 'fusion', name: '通透隔膜', desc: '吃到的东西运回更快 +50%', max: 1, minLv: 3, apply: P => { P.transport *= 1.5; },
     bio: '菌丝细胞之间的隔膜上有小孔，养分可以快速流过' },
-  { id: 'cord', name: '菌索', desc: '菌丝长度 +2 格，营养运输速度 +40%', max: 1, minLv: 5, apply: P => { P.reach += 2; P.transport *= 1.4; },
+  { id: 'cord', name: '菌索', desc: '菌丝长度 +2 格，运回速度 +40%', max: 1, minLv: 5, apply: P => { P.reach += 2; P.transport *= 1.4; },
     bio: '蜜环菌会把菌丝拧成鞋带一样的菌索，能延伸好几米去找木头' },
-  { id: 'fruit', name: '出菇', desc: '菌丝网上会不时免费冒出小蘑菇（营养中转站），下雨时冒得更快', max: 2, minLv: 3, apply: P => { P.fruit += 1; },
+  { id: 'fruit', name: '出菇', desc: '菌丝网上会不时免费冒出小蘑菇（能像蘑菇本体一样收食物），下雨时冒得更快', max: 2, minLv: 3, apply: P => { P.fruit += 1; },
     bio: '下过雨、养分足时，地下的菌丝会冒出蘑菇。蘑菇其实是真菌的“花”' },
   { id: 'ring', name: '仙女环', desc: '每 30 秒，本体自动向四周免费长出一圈菌丝', max: 2, minLv: 4, apply: P => { P.ring += 1; },
     bio: '草地上一圈圈的“蘑菇圈”，是地下菌丝从中心均匀扩张留下的痕迹' },
@@ -163,9 +163,9 @@ export function slotMax(P) { return SLOT_MAX + (P.slotBonus || 0); }
 export const STRAINS = [
   { id: 'hide', name: '苟着', fungus: '松露', tag: 'eco',
     desc: '潜伏期更长，地上的蘑菇更难被发现。前期专心发展，适合新手。',
-    trait: '天生：潜伏期第 1 关 5 分钟（其余关 +1 分钟），隐蔽 +20%，自带“隐匿”技能',
+    trait: '天生：潜伏期第 1 关 4 分钟（其余关多 45 秒），隐蔽 +20%，自带“隐匿”技能',
     bio: '松露一辈子长在地下，只有成熟时的气味才会引来动物。',
-    apply: P => { P.stealth += 0.2; P.graceBonus = 120; P.act.hide = 1; P.taken.k_hide = 1; } },
+    apply: P => { P.stealth += 0.2; P.graceBonus = 90; P.act.hide = 1; P.taken.k_hide = 1; } },
   { id: 'brute', name: '莽夫', fungus: '水玉霉', tag: 'attack',
     desc: '开局就能种孢子射手，正面硬刚。',
     trait: '天生：解锁孢子射手，开局多 40 养分，生命上限 +15',
@@ -188,7 +188,7 @@ const SKILLS = {
   bark: { name: '树皮菌盖', desc: '所有地上菇受到的伤害 -25%', apply: P => { P.towerArmor = 0.25; } },
   eye: { name: '复眼', desc: '进攻菇射程 +1 格', apply: P => { P.rangeAdd += 1; } },
   vamp: { name: '吸血孢子', desc: '进攻菇造成伤害的 8% 回复本体', apply: P => { P.lifesteal = 0.08; } },
-  swift: { name: '急速菌丝', desc: '菌丝生长和营养运输 +50%', apply: P => { P.grow *= 1.5; P.transport *= 1.5; } },
+  swift: { name: '急速菌丝', desc: '菌丝生长和运回速度 +50%', apply: P => { P.grow *= 1.5; P.transport *= 1.5; } },
 };
 
 // ---------- 本体进化：6 / 12 / 18 级各三选一 ----------
@@ -206,7 +206,7 @@ export const EVOS = [
   ],
   [
     { id: 'undying', name: '不朽菌核', desc: '每关可以从致命伤害中复活 2 次', apply: P => { P.sclerotium = true; P.scleroMax = 2; } },
-    { id: 'heart', name: '森林之心', desc: '营养换养分 +50%，种菇和进化的消耗 -30%', apply: P => { P.nutriMul += 0.5; P.costMul *= 0.7; } },
+    { id: 'heart', name: '森林之心', desc: '食物换养分 +50%，种菇和进化的消耗 -30%', apply: P => { P.nutriMul += 0.5; P.costMul *= 0.7; } },
     { id: 'overlord', name: '真菌霸主', desc: '进攻菇攻速 +30%，本体获得（或强化）孢弹', apply: P => { P.spdMul *= 1.3; P.coreGun = (P.coreGun || 0) + 1; } },
   ],
 ];
@@ -225,10 +225,10 @@ export const SHROOM_EVO = {
   receiver: ['照亮范围更大，生命 +50%', '每秒自己产生 0.4 养分'],
   shooter: ['伤害 +40%，射程 +0.5，生命 +50%', '一次射两个目标'],
   fog: ['毒更强、范围更大，生命 +50%', '毒雾还会让敌人减速'],
-  halluc: ['范围更大，生命 +50%', '迷失时间翻倍'],
+  halluc: ['一次迷惑 2 个敌人，生命 +50%', '迷惑范围内所有敌人，迷失时间翻倍'],
   bind: ['多缠住 1 个敌人，生命 +50%', '能缠住更大的敌人，再多缠 1 个'],
   glow: ['更能吸引敌人，生命 +50%', '每秒给周围 3 格的地上菇回血'],
-  trap: ['伤害 +40%，重新埋伏更快', '伤害再提高，5 秒就能重新埋伏'],
+  trap: ['伤害 +40%，重新埋伏更快', '炸开时伤到周围所有敌人，5 秒就能重新埋伏'],
 };
 export function evolveCost(s) { return Math.round(TT[s.type].cost * (s.lv === 1 ? 1.2 : 2.4) * G.P.costMul); }
 export function evolveShroom(s) {
@@ -583,7 +583,8 @@ function startBranches(from, tx, ty) {
   if (!plan.ok) { hooks.toast(P.hp <= plan.cost ? '生命不足，无法分裂菌丝' : plan.blockedLink ? '中间有障碍，连不过去' : '这个方向长不过去'); return; }
   P.hp -= plan.cost;
   hooks.sfx('grow');
-  floater(from.x, from.y - 0.6, '-' + fmt(plan.cost), '#ff8a7a');
+  floater(from.x, from.y - 0.6, '-' + fmt(plan.cost) + ' 生命', '#ff8a7a');
+  G.splitN = (G.splitN || 0) + 1;
   for (const r of plan.rays) if (r.len >= 0.5) S.branches.push({ last: from.i, x: from.x, y: from.y, dx: r.dx, dy: r.dy, remain: r.len, acc: 0, target: plan.link ? plan.link.i : null });
   if (plan.link) hooks.toast('菌丝正在长过去连接', 1.5);
 }
@@ -754,6 +755,12 @@ function deliver(pk, s) {
   const bonus = P.dikaryon ? 1 + Math.min(0.3, S.shrooms.filter(x => x.alive).length * 0.03) : 1;
   gainExp(pk.amt * bonus);
   P.nutri += pk.amt * 0.42 * P.nutriMul;
+  G.delivered = (G.delivered || 0) + 1;
+  // 攒一会儿再冒字，告诉玩家这次带回来多少
+  if (!S.gainAt) S.gainAt = new Map();
+  let g = S.gainAt.get(s);
+  if (!g) { g = { e: 0, n: 0, t: 2 }; S.gainAt.set(s, g); }
+  g.e += pk.amt * bonus; g.n += pk.amt * 0.42 * P.nutriMul;
   heal(pk.amt * 0.12 * P.healMul);
   if (!s.core) s.hp = Math.min(s.maxHp, s.hp + pk.amt * 0.5);
   s.glowT = 0.4;
@@ -936,10 +943,15 @@ function updateShrooms(dt) {
     } else if (s.type === 'halluc') {
       if (s.cd > 0) continue;
       let any = false;
-      inRange(s.x, s.y, tt.range + P.rangeAdd * 0.5 + rAdd, m => { if (!MT[m.type].boss) { any = true; m.confT = s.lv >= 3 ? 6 : 3; m.target = null; } });
+      // 基础只迷惑最近的 1 个，2 级 2 个，3 级范围内全部
+      const cand = [];
+      inRange(s.x, s.y, tt.range + P.rangeAdd * 0.5 + rAdd, m => { if (!MT[m.type].boss && !(m.confT > 0)) cand.push(m); });
+      cand.sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y));
+      const capN = s.lv >= 3 ? cand.length : (s.lv || 1);
+      for (const m of cand.slice(0, capN)) { any = true; m.confT = s.lv >= 3 ? 6 : 3; m.target = null; }
       if (any) { s.cd = tt.cd; for (let i = 0; i < 16; i++) { const a = R() * 6.28, r = R() * tt.range; S.parts.push({ x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r, vx: 0, vy: -0.3, life: 1, max: 1, col: '#c4b5fd', size: 2 }); } }
     } else if (s.type === 'bind') {
-      const power = 1 + P.bindLv + (s.lv >= 3 ? 1 : 0), maxHold = 1 + P.bindLv + ((s.lv || 1) - 1);
+      const power = P.bindLv + (s.lv >= 3 ? 1 : 0), maxHold = P.bindLv + ((s.lv || 1) - 1);
       s.held = s.held.filter(m => !m.dead && Math.hypot(m.x - s.x, m.y - s.y) <= tt.range + 0.3);
       if (s.held.length < maxHold) inRange(s.x, s.y, tt.range, m => { if (s.held.length < maxHold && !s.held.includes(m) && !MT[m.type].boss) s.held.push(m); });
       for (const m of s.held) {
@@ -948,11 +960,13 @@ function updateShrooms(dt) {
       }
     } else if (s.type === 'trap') {
       if (!s.armed) { s.cd2 = (s.cd2 || 0) - dt; if (s.cd2 <= 0) s.armed = true; continue; }
-      let hit = false;
-      inRange(s.x, s.y, tt.trigger, () => { hit = true; });
+      // 只炸踩上来的那一个；3 级才炸到周围所有敌人
+      let hit = null, hd = 1e9;
+      inRange(s.x, s.y, tt.trigger, m => { const d = Math.hypot(m.x - s.x, m.y - s.y); if (d < hd) { hit = m; hd = d; } });
       if (hit) {
         s.armed = false; s.cd2 = s.lv >= 3 ? 5 : s.lv === 2 ? 9 : tt.rearm;
-        inRange(s.x, s.y, tt.aoe, m => hitMonster(m, tt.dmg * lvMul * (s.lv >= 3 ? 1.4 : 1), false));
+        const dmg = tt.dmg * lvMul * (s.lv >= 3 ? 1.4 : 1);
+        if (s.lv >= 3) inRange(s.x, s.y, tt.aoe, m => hitMonster(m, dmg, false)); else hitMonster(hit, dmg, false);
         burst(s.x, s.y, '#fde68a', 22);
         hooks.sfx('kill');
       }
@@ -1123,7 +1137,6 @@ function killMonster(m) {
   hooks.sfx('kill');
   if (mt.elite || mt.boss) grantSkill('random');
   if (mt.boss) { G.bossDown = true; S.boss = null; }
-  if (m.march) return;
   S.foods.push({ type: 'corpse', spr: m.type + '_dead', name: mt.name + '尸体', x: m.x, y: m.y, nut: mt.nut, max: mt.nut, rate: 1.2, r: 0.6, anchor: -1, seen: true, sparkT: 0, buf: 0 });
   if (G.P.cordyceps && !mt.boss) {
     const tx = Math.floor(m.x), ty = Math.floor(m.y);
@@ -1347,10 +1360,10 @@ function placeHives() {
     const x = 5 + Math.floor(R() * (W - 10)), y = 5 + Math.floor(R() * (H - 10));
     const k = y * W + x;
     if (blocked(S.map[k]) || S.map[k] === T.PATH) continue;
-    const minSite = t < 2000 ? 13 : 9;
+    const minSite = t < 1500 ? 20 : t < 2500 ? 16 : 12; // 出生点尽量远离虫巢
     if (S.sites.some(st => Math.hypot(st.x - x, st.y - y) < minSite)) continue;
     if (S.hives.some(h => Math.hypot(h.x - x - 0.5, h.y - y - 0.5) < 10)) continue;
-    S.hives.push({ hive: true, x: x + 0.5, y: y + 0.5, hp: S.cfg.hiveHp, maxHp: S.cfg.hiveHp, alive: true, spawnT: S.cfg.hiveEvery * (0.6 + R() * 0.6), guardT: 0, buf: 0, bufT: 0, touched: false });
+    S.hives.push({ hive: true, x: x + 0.5, y: y + 0.5, hp: S.cfg.hiveHp, maxHp: S.cfg.hiveHp, alive: true, spawnT: 2 + R() * 10, guardT: 0, buf: 0, bufT: 0, touched: false });
     reveal(x + 0.5, y + 0.5, 2.5);
   }
 }
@@ -1384,26 +1397,27 @@ function updateHives(dt) {
       if (!inMap(tx, ty)) continue;
       for (const k of S.grid[ty * W + tx]) { const n = S.nodes[k]; if (live(n) && Math.hypot(n.x - h.x, n.y - h.y) < 1.4) { touch++; near = n; } }
     }
+    // 菌丝伤不了虫巢，只会惊动它派出护卫；虫巢只能靠攻击型地上菇打掉
     if (touch) {
-      const d = 4 * Math.min(4, touch) * (P.whiteRot ? 1.5 : 1) * dt;
-      damageHive(h, d);
-      h.buf += d * 0.5; h.bufT -= dt;
-      if (h.bufT <= 0 && near) { h.bufT = 0.5; S.packets.push({ n: near.i, prog: 0, amt: h.buf }); h.buf = 0; }
-      if (R() < dt * 6) S.parts.push({ x: h.x + (R() - 0.5) * 1.6, y: h.y + (R() - 0.5) * 1, vx: 0, vy: -0.4, life: 0.6, max: 0.6, col: '#d9f99d', size: 1.5 });
-      if (!h.touched) { h.touched = true; hooks.toast('菌丝开始分解虫巢！虫巢会派出护卫反击', 3); }
+      if (!h.touched) { h.touched = true; hooks.toast('菌丝碰到了虫巢！菌丝伤不了它，要靠孢子射手等地上菇来打', 4); }
       if (!S.hidden) { h.guardT -= dt; if (h.guardT <= 0) { h.guardT = 12; for (let k = 0; k < 2 + Math.floor(i / 3); k++) spawnMonster(k % 3 === 2 && i >= 3 ? 'fslug' : 'fbeetle', h); } }
     }
     if (!h.alive) continue;
-    // 潜伏期过后，定期孵化
-    if (!S.hidden) {
+    // 开局 1 分钟后，虫巢定时放出一小批虫子满地图找蘑菇（潜伏期里它们找不到，只会乱逛）
+    if (S.time >= 60) {
       h.spawnT -= dt;
       if (h.spawnT <= 0) {
         h.spawnT = S.cfg.hiveEvery;
-        h.pulse = 1;
-        const fb = 1 + Math.floor(i / 2), fs = i >= 3 ? 1 + Math.floor(i / 5) : 0;
-        for (let k = 0; k < fb; k++) spawnMonster('fbeetle', h);
-        for (let k = 0; k < fs; k++) spawnMonster('fslug', h);
-        if (i >= 10) spawnMonster(['burner', 'thunder', 'acid', 'slasher'][Math.floor(R() * Math.min(4, i - 9))], h);
+        const mine = S.monsters.filter(m => m.home === h && !m.dead).length;
+        if (mine < 4 + i) {
+          h.pulse = 1;
+          let fb = 1 + Math.floor(i / 3), fs = i >= 3 ? 1 + Math.floor(i / 6) : 0;
+          if (S.hidden) { fb = 1; fs = 0; }
+          const mark = m => { if (m) m.home = h; };
+          for (let k = 0; k < fb; k++) mark(spawnMonster('fbeetle', h));
+          for (let k = 0; k < fs; k++) mark(spawnMonster('fslug', h));
+          if (i >= 10 && !S.hidden) mark(spawnMonster(['burner', 'thunder', 'acid', 'slasher'][Math.floor(R() * Math.min(4, i - 9))], h));
+        }
       }
     }
     if (h.pulse > 0) h.pulse -= dt;
@@ -1628,6 +1642,10 @@ export function update(dt) {
   if (S.phase !== 'play' || G.paused || G.modal) return;
 
   S.time += dt; G.totalTime += dt;
+  if (S.gainAt) for (const [src, g] of S.gainAt) {
+    g.t -= dt;
+    if (g.t <= 0) { S.gainAt.delete(src); if (g.e >= 1) floater(src.x, src.y - 1.1, `+${fmt(g.e)} 经验  +${fmt(g.n)} 养分`, '#a7f3d0', 1.8); }
+  }
   if (G.hurtT > 0) G.hurtT -= dt;
   if (P.invulT > 0) P.invulT -= dt;
   for (const k in S.cd) if (S.cd[k] > 0) S.cd[k] -= dt;
@@ -1739,7 +1757,7 @@ function burst(x, y, col, n) {
     G.S.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5 + R() * 0.3, max: 0.8, col, size: 1 });
   }
 }
-function floater(x, y, text, col) { G.S.floaters.push({ x, y, text, col, life: 1 }); }
+function floater(x, y, text, col, life = 1) { G.S.floaters.push({ x, y, text, col, life }); }
 function fmt(v) { return Math.round(v * 10) / 10 + ''; }
 
 // ---------- 相机 ----------
@@ -2068,6 +2086,25 @@ export function render(now) {
     ctx.fillText(f.text, p.x, p.y);
   }
   ctx.globalAlpha = 1;
+  // 新手引导第 1 步：从蘑菇滑向最近食物的手势
+  if (G.tutor && G.tutor.i === 1 && !S.aim && S.core) {
+    let best = null, bd = 1e9;
+    for (const f of S.foods) {
+      if (f.nut <= 0 || !S.lit[Math.floor(f.y) * W + Math.floor(f.x)]) continue;
+      const d = (f.x - S.core.x) ** 2 + (f.y - S.core.y) ** 2;
+      if (d < bd && d > 6) { best = f; bd = d; }
+    }
+    if (best) {
+      const a = toScreen(S.core.x, S.core.y), b = toScreen(best.x, best.y), k = (t * 0.7) % 1;
+      const hx = a.x + (b.x - a.x) * k, hy = a.y + (b.y - a.y) * k;
+      ctx.setLineDash([8, 6]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(251,191,36,0.55)';
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = `rgba(251,191,36,${0.35 * (1 - k) + 0.25})`; ctx.beginPath(); ctx.arc(hx, hy, 11, 0, 6.28); ctx.fill();
+      ctx.strokeStyle = 'rgba(251,191,36,0.9)'; ctx.beginPath(); ctx.arc(hx, hy, 11, 0, 6.28); ctx.stroke();
+      ctx.beginPath(); ctx.arc(b.x, b.y, 16 + Math.sin(t * 4) * 3, 0, 6.28); ctx.stroke();
+      ctx.fillStyle = '#fde68a'; ctx.font = 'bold 13px sans-serif'; ctx.fillText('按住拖向食物', a.x, a.y - 30);
+    }
+  }
   if (S.aim) {
     const from = S.aim.from, plan = planBranches(from, S.aim.tx, S.aim.ty), a = toScreen(from.x, from.y);
     ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.beginPath(); ctx.arc(a.x, a.y, 10, 0, 6.28); ctx.fill();

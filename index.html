@@ -117,6 +117,15 @@
   .card span { font-size: 14px; color: var(--muted); font-weight: normal; }
   .card .chip { font-style: normal; font-size: 11px; color: #052e16; background: #86efac; border-radius: 3px; padding: 1px 6px; margin-left: 8px; vertical-align: middle; }
   .card .slot { display: block; margin-top: 4px; font-size: 11px; color: #c4b5fd; }
+  .card .pv { display: block; margin-top: 3px; font-size: 13px; color: #fde68a; font-weight: normal; }
+  .card .chip.rec { background: var(--amber); }
+  #tutor { position: fixed; left: 10px; right: 10px; bottom: calc(165px + env(safe-area-inset-bottom)); z-index: 14; background: rgba(6,40,30,.95);
+    border: 2px solid var(--amber); border-radius: 6px; padding: 8px 10px 10px; max-width: 520px; margin: 0 auto; }
+  #tutor .th { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  #tutor .th em { font-style: normal; font-size: 12px; color: #052e16; background: var(--amber); border-radius: 3px; padding: 1px 6px; }
+  #tutor .th button { padding: 3px 8px; font-size: 12px; color: var(--muted); background: transparent; border-width: 1px; box-shadow: none; }
+  #tutorText { font-size: 15px; line-height: 1.5; margin: 0; }
+  body.modal #tutor { visibility: hidden; }
   .card i { display: block; margin-top: 6px; font-size: 12px; font-style: normal; font-weight: normal; color: #86efac; opacity: .85; }
 
   .talent { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #1f5136; }
@@ -144,6 +153,7 @@
     #siteBar.hide { display: none; }
     #siteBar .panel { padding: 10px; }
     #siteBar h2 { font-size: 16px; }
+    #tutor { left: 8px; right: auto; width: min(420px, 52vw); bottom: calc(10px + env(safe-area-inset-bottom)); }
     #toast { top: calc(6px + env(safe-area-inset-top)); left: auto; right: 8px; transform: none; max-width: 42vw; font-size: 13px; }
     .health { margin-top: 8px; }
   }
@@ -154,13 +164,13 @@
 
 <div id="hud" class="hide">
   <div class="row">
-    <span class="tag" id="stageTag">第1关</span>
+    <span class="tag" id="stageTag">第1关 生命</span>
     <div class="bar hp"><i id="hpFill"></i><span id="hpText"></span></div>
     <button id="pauseBtn">Ⅱ</button>
   </div>
   <div class="row">
-    <span class="tag" id="lvTag">Lv1</span>
-    <div class="bar xp"><i id="xpFill"></i></div>
+    <span class="tag" id="lvTag">1级 经验</span>
+    <div class="bar xp"><i id="xpFill"></i><span id="xpText"></span></div>
   </div>
   <div class="row">
     <span class="tag">存活</span>
@@ -197,6 +207,11 @@
     <p id="siteInfo" style="font-size:14px"></p>
     <button class="main" id="rootBtn" style="width:100%" disabled>在此扎根</button>
   </div>
+</div>
+
+<div id="tutor" class="hide">
+  <div class="th"><em>新手引导</em><button id="tutorSkip">跳过引导</button></div>
+  <p id="tutorText"></p>
 </div>
 
 <div id="toast" style="opacity:0"></div>
@@ -249,15 +264,15 @@
   <div class="panel">
     <h2>怎么玩</h2>
     <p>你是一颗不会动的蘑菇。一局 40 关，分五片森林，每关撑过 6 到 10 分钟就能进入下一关，第 40 关撑完就称霸了整片魔法森林。每过一关会自动存档。</p>
-    <p><b>菌丝在地下</b>：从蘑菇上按住拖动放出菌丝，每次扣生命。菌丝碰到浆果、腐木、尸体会自动吸收。怪物看不见地下的菌丝。</p>
+    <p><b>菌丝在地下</b>：从蘑菇上按住往外拖，放出菌丝，每放一次花几点生命。菌丝碰到浆果、腐木、尸体会自动吃。怪物看不见地下的菌丝。</p>
     <p><b>菌丝会结网</b>：两根菌丝碰到一起会在交汇处融合成结点（发亮的小点），营养会走网里最近的路回到蘑菇，网织得越密越不怕被切断。菌丝附近 1 格内的食物会被细须扒拉过来，但细须吸收只有菌丝直接接触的一半甚至更低，想吃得快还是要把菌丝长过去。拖菌丝时如果松手在另一段菌丝、结点或蘑菇上，就会直接长过去接上（预览线变青色）。</p>
-    <p><b>营养要运回来</b>：吸收到的营养会变成光点，沿着菌丝运回本体或最近的地上菇，送到了才算经验和养分。离得远就在食物附近种个小蘑菇当中转站。</p>
-    <p><b>潜伏期</b>：每关开头一段时间怪物发现不了你（第 1 关 3 分钟，“苟着”起手 5 分钟）。趁这时候发展、升级、布防。</p>
-    <p><b>虫巢</b>：每片森林里有几个虫巢，潜伏期过后会不断孵出虫子。让菌丝长到虫巢旁边就能把它慢慢分解掉，进攻菇也会打它。摧毁全部虫巢就能提前占领这片森林。</p>
+    <p><b>经验和养分</b>：吃到的东西会变成光点，沿着菌丝运回蘑菇，送到了才给你经验和养分。经验满了就升级；养分是钱，用来种地上菇。离得远，就在食物旁种个小蘑菇，它也能收食物。</p>
+    <p><b>潜伏期</b>：每关开头一段时间怪物发现不了你（第 1 关 2 分半，“苟着”起手 4 分钟）。趁这时候发展、升级、布防。</p>
+    <p><b>虫巢</b>：每片森林里有几个虫巢，开局 1 分钟后会定时放出一小批虫子满地图找你。菌丝伤不了虫巢，要靠孢子射手等进攻菇去打。摧毁全部虫巢就能提前占领这片森林。</p>
     <p><b>进化</b>：本体在 6、12、18 级时可以三选一进化。点一下种好的地上菇，可以花养分把它升到 2 级、3 级，3 级有特殊能力；也能铲掉返还一半养分。</p>
     <p><b>特殊能力</b>：只有打倒精英怪和 Boss 才能获得。</p>
-    <p><b>地上菇</b>：点右下角“种菇”，选一种，再点菌丝种下去，消耗养分。怪物只攻击地上的本体和地上菇。进攻菇负责打怪，光菇吸引火力，陷阱菇偷袭，小蘑菇当营养中转站。</p>
-    <p><b>升级三选一</b>：解锁新的地上菇、元素（冰、火、毒、雷、光、暗）、本体技能（隐匿、假死、替身、回血）和各种真菌能力。一局最多学 8 种特殊能力，同类能力更容易刷到。</p>
+    <p><b>地上菇</b>：点右下角“种菇”，选一种，再点菌丝种下去，消耗养分。怪物只攻击地上的本体和地上菇。进攻菇负责打怪，光菇吸引火力，陷阱菇偷袭，小蘑菇在远处帮你收食物。</p>
+    <p><b>升级三选一</b>：卡片上黄色的字是选了以后具体变多少。新手先拿“孢子射手”，它会自动打怪。能力包括新的地上菇、元素（冰、火、毒、雷、光、暗）、本体技能（隐匿、假死、替身、回血）和各种真菌能力。一局最多学 8 种特殊能力，同类能力更容易刷到。</p>
     <p><b>事件</b>：虫潮、小鬼行军、干旱、精英怪、Boss（每 5 关一次）会按时间到来，顶部有倒计时。第 11 关起会出现能破坏菌丝的敌人：火甲虫（烧）、雷角甲（落雷，先出黄圈）、腐蚀史莱姆（酸液）、刃螳螂（冲刺，先亮红线），还有地下怪物（红圈）。</p>
     <p class="sub">单指拖空地移动视角，双指缩放；电脑上用鼠标拖动和滚轮。</p>
     <button class="main" style="width:100%;margin-top:10px" data-close>知道了</button>
@@ -284,7 +299,7 @@
 
 <div id="levelup" class="screen hide">
   <h2 id="lvTitle">升级！</h2>
-  <p class="sub">选择一项进化</p>
+  <p class="sub" id="lvSub">选择一项进化</p>
   <div class="cards" id="cards"></div>
 </div>
 

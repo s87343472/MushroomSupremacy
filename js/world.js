@@ -44,8 +44,9 @@ export function stageConfig(i) {
   const b = BIOMES[Math.min(BIOMES.length - 1, Math.floor(i / PER_BIOME))];
   const n = i + 1;
   const dur = Math.min(600, 360 + 30 * Math.floor(i / 5)); // 6 分钟起，每 5 关 +0.5 分钟，最多 10 分钟
-  const grace = i === 0 ? 180 : 90;                     // 潜伏期（苟着起手更长）
-  const diff = 1 + Math.min(i, 15) * 0.22 + Math.max(0, i - 15) * 0.13; // 怪物强度：前 15 关涨得快，之后放缓
+  // 数值方案 v4：前 5 关爬升快、潜伏期短；6~15 关每关 +0.15；15 关后与原曲线相同
+  const grace = i === 0 ? 150 : i <= 4 ? 75 : 90;       // 潜伏期（苟着起手更长）
+  const diff = i <= 4 ? 1 + i * 0.4 : i <= 15 ? 2.6 + (i - 4) * 0.15 : 1 + 15 * 0.22 + (i - 15) * 0.13; // 怪物强度
   const boss = n % 5 === 0;
   const cap = (v, m) => Math.min(m, v);                 // 同屏数量上限，后期靠属性变强
   const hard = n > 10;                                  // 11 关起出现能破坏菌丝的敌人
@@ -54,8 +55,9 @@ export function stageConfig(i) {
   if (i >= 1) ev.push({ t: Math.round(grace * 0.6), type: 'drought', dur: 25 + Math.min(20, i * 2) });
   // 虫潮：潜伏期结束后每 60~70 秒一波，越来越大
   let k = 0;
-  for (let t = grace + 15; t < dur - 25; t += 65 - Math.min(15, i)) {
-    ev.push({ t, type: 'wave', fb: cap(3 + Math.floor(i * 1.1) + k * 2, 18), fs: cap(Math.floor((i + k) / 2), 9), fg: i >= 5 ? cap(Math.floor((i - 3 + k) / 4), 4) : 0, fire: n >= 11 ? cap(1 + Math.floor(k / 2), 3) : 0,
+  const fbAt = Math.min(i, 4) * 1.5 + Math.max(0, i - 4) * 0.7;
+  for (let t = grace + (i <= 4 ? 10 : 15); t < dur - 25; t += 55 - Math.min(15, i)) {
+    ev.push({ t, type: 'wave', fb: cap(4 + Math.floor(fbAt) + k * 2, 18), fs: cap(Math.floor((i + k) / 2), 9), fg: i >= 5 ? cap(Math.floor((i - 3 + k) / 4), 4) : 0, fire: n >= 11 ? cap(1 + Math.floor(k / 2), 3) : 0,
       thunder: n >= 12 ? cap(1 + Math.floor(k / 3), 3) : 0, acid: n >= 13 ? cap((k % 2 === 0 ? 1 : 0) + Math.floor(k / 3), 3) : 0, slash: n >= 14 ? cap(1 + Math.floor(k / 3), 3) : 0 });
     k++;
   }

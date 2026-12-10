@@ -5,6 +5,8 @@ import { meta, saveMeta, TALENTS, BRANCHES, TIER_REQ, talentCost, rank, buyTalen
 import { VERSION, CHANGELOG } from './version.js';
 import { sfx, buzz, sfxState } from './sfx.js';
 import * as game from './game.js';
+import { previewLines } from './preview.js';
+import { startTutor, updateTutor } from './tutor.js';
 
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle('hide', !on);
@@ -19,7 +21,7 @@ loadAssets(f => { $('startBtn').textContent = `加载中 ${Math.round(f * 100)}%
 
 // ---------- 设置（存本地） ----------
 const SKEY = 'mushroom_settings';
-const settings = { music: 30, sfx: true, vibrate: true, hiRes: true };
+const settings = { music: 30, sfx: true, vibrate: true, hiRes: true, tutorDone: false };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SKEY)) || {}); } catch (e) { /* 忽略 */ }
 if (localStorage.getItem('mushroom_muted') === '1') { settings.music = 0; localStorage.removeItem('mushroom_muted'); }
 function saveSettings() { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) { /* 忽略 */ } }
@@ -48,6 +50,7 @@ $('resetBtn').onclick = () => {
   if (!confirm('确定清除全部存档？孢子和天赋都会归零，无法恢复。')) return;
   resetMeta();
   try { localStorage.removeItem('mushroom_seen_help'); } catch (e) { /* 忽略 */ }
+  settings.tutorDone = false; saveSettings();
   refreshTitle();
   game.hooks.toast('存档已清除');
 };
@@ -66,12 +69,44 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---------- 提示 ----------
-let toastT = 0;
-game.hooks.toast = (msg, sec = 2.5) => {
+// 提示排队：正在显示的提示至少停留 1.8 秒（或它自己的时长）才换下一条，避免刚出来就被顶掉
+let toastT = 0, toastShown = 0;
+const toastQueue = [];
+function showToast(msg, sec = 2.5) {
   $('toast').textContent = msg;
   $('toast').style.opacity = 1;
-  toastT = sec;
+  toastT = sec; toastShown = 0;
+}
+game.hooks.toast = (msg, sec = 2.5) => {
+  if (toastT > 0 && toastShown < Math.min(1.8, toastT + toastShown)) {
+    if (toastQueue.length >= 3) toastQueue.shift();
+    toastQueue.push([msg, sec]);
+    return;
+  }
+  showToast(msg, sec);
 };
+function toastTick(dt) {
+  if (toastT <= 0) return;
+  toastT -= dt; toastShown += dt;
+  if (toastQueue.length && toastShown >= 1.8) { showToast(...toastQueue.shift()); return; }
+  if (toastT <= 0) { if (toastQueue.length) showToast(...toastQueue.shift()); else $('toast').style.opacity = 0; }
+}
+
+// ---------- 新手引导 ----------
+let tutText = null;
+function endTutor(finished) {
+  if (game.G) game.G.tutor = null;
+  settings.tutorDone = true; saveSettings();
+  tutText = null; show('tutor', false);
+  if (finished) game.hooks.toast('新手引导完成。忘了怎么玩可以在暂停里看“怎么玩”', 3.5);
+}
+$('tutorSkip').onclick = () => endTutor(false);
+function tutorTick(dt) {
+  const G = game.G;
+  const paused = !G || G.modal || G.paused || document.body.classList.contains('modal');
+  const tt = updateTutor(G, paused ? 0 : dt, () => {}, () => endTutor(true));
+  if (tt !== tutText) { tutText = tt; if (tt) $('tutorText').textContent = tt; show('tutor', !!tt); }
+}
 
 // ---------- 标题 / 天赋 / 帮助 ----------
 function refreshTitle() {
@@ -200,9 +235,10 @@ function startRun(strainId) {
   let seen = false;
   try { seen = localStorage.getItem('mushroom_seen_help') === '1'; localStorage.setItem('mushroom_seen_help', '1'); } catch (e) { /* 忽略 */ }
   clearScreens();
-  if (!seen) setTimeout(() => openOverlay('help'), 300);
   game.clearRun();
   game.newRun(strainId);
+  if (!settings.tutorDone && !seen) startTutor(game.G);
+  else if (!seen) setTimeout(() => openOverlay('help'), 300);
   enterSitePhase();
 }
 
@@ -214,7 +250,11 @@ function enterSitePhase() {
   $('siteTitle').textContent = cfg.name + ' / ' + STAGE_COUNT;
   const grace = game.G.S.grace;
   $('siteDesc').innerHTML = cfg.desc + `<br>撑过 <b>${(cfg.dur / 60).toFixed(1).replace('.0', '')} 分钟</b>就过关。前 <b>${Math.round(grace / 6) / 10} 分钟</b>是潜伏期，怪物发现不了你。` + (cfg.boss ? '<br><b>本关有 Boss。</b>' : '') + (cfg.specials.length ? '<br>会破坏菌丝的敌人：<b>' + cfg.specials.join('、') + '</b>' : '');
-  $('siteInfo').textContent = '';
+  // 推荐：食物多、离怪物路远、土壤肥的落点
+  let best = 0, bs = -1e9;
+  game.G.S.sites.forEach((_, i) => { const f = game.siteInfo(i), sc = f.food * 2 + Math.min(f.near, 7) + f.soil * 3; if (sc > bs) { best = i; bs = sc; } });
+  siteBest = best;
+  $('siteInfo').textContent = `点地图上的圆圈或下面的按钮选一个落点。拿不准就选落点 ${best + 1}（推荐）`;
   $('rootBtn').disabled = true;
   const box = $('siteBtns');
   box.innerHTML = '';
@@ -230,6 +270,7 @@ function enterSitePhase() {
   });
 }
 
+let siteBest = -1;
 function mark(i) {
   [...$('siteBtns').children].forEach((b, k) => { b.style.borderColor = k === i + 1 ? '#fbbf24' : ''; });
 }
@@ -240,8 +281,8 @@ game.hooks.site = i => {
   game.viewSite(i, side ? 0 : $('siteBar').offsetHeight, side ? $('siteBar').offsetWidth : 0);
   mark(i);
   const s = game.siteInfo(i);
-  const near = s.near >= 999 ? '6 格内没有兽径' : `最近的兽径 ${s.near} 格`;
-  $('siteInfo').innerHTML = `落点 ${i + 1}：附近食物 <b>${s.food}</b> 处 · ${near} · 土壤${game.soilLabel(s.soil)}`;
+  const near = s.near >= 999 ? '6 格内没有怪物常走的路（安全）' : `离怪物常走的路 <b>${s.near}</b> 格（越远越安全）`;
+  $('siteInfo').innerHTML = `落点 ${i + 1}${siteBest === i ? '（推荐）' : ''}：附近食物 <b>${s.food}</b> 处（越多长得越快）· ${near} · 土壤${game.soilLabel(s.soil)}（越肥回血越快）`;
   $('rootBtn').disabled = false;
 };
 
@@ -251,7 +292,7 @@ $('rootBtn').onclick = () => {
   game.rootAt(i);
   show('siteBar', false);
   show('hud'); show('controls');
-  game.hooks.toast('按住蘑菇向外拖动放出菌丝；营养要运回蘑菇才算数', 4);
+  if (!game.G.tutor) game.hooks.toast('按住蘑菇向外拖动放出菌丝；吃到的东西要运回蘑菇才算数', 4);
 };
 
 // ---------- 局内控件 ----------
@@ -281,7 +322,7 @@ function renderPlant() {
     };
     list.appendChild(b);
   }
-  if (game.plantTypes().length <= 1) $('plantHint').textContent = '目前只能种小蘑菇（营养中转站）。升级解锁更多地上菇。';
+  if (game.plantTypes().length <= 1) $('plantHint').textContent = '目前只能种小蘑菇（离蘑菇远的地方用它收食物）。升级解锁更多地上菇。';
 }
 let skillSig = '';
 function renderSkills() {
@@ -316,7 +357,9 @@ $('quitBtn').onclick = () => { clearScreens(); game.quitRun(); };
 // ---------- 升级 / 过关 / 结算 ----------
 game.hooks.levelUp = () => {
   const G = game.G;
-  $('lvTitle').textContent = `升到 ${G.P.level - G.pendingLv + 1} 级！`;
+  const lvNow = G.P.level - G.pendingLv + 1;
+  $('lvTitle').textContent = `升到 ${lvNow} 级！`;
+  $('lvSub').innerHTML = lvNow <= 3 ? '经验满了就升级，每次三选一<br>黄字是选了以后的具体变化' : '三选一，黄字是选了以后的具体变化';
   sfx('level');
   const box = $('cards');
   box.innerHTML = '';
@@ -327,8 +370,10 @@ game.hooks.levelUp = () => {
     b.className = 'card';
     const n = G.P.taken[u.id] || 0;
     const tag = game.tagOf(u.id);
-    const slot = game.isSpecial(u.id) ? (n ? '已有，升级不占新槽' : `占特性槽 ${game.slotsUsed(G.P) + 1}/${game.slotMax(G.P)}`) : '';
-    b.innerHTML = `<b>${u.name}${u.max > 1 ? ` <small>(${n}/${u.max})</small>` : ''}<em class="chip">${tag ? game.TAGS[tag] : '通用'}</em></b><span>${u.desc}</span>` +
+    const slot = game.isSpecial(u.id) ? (n ? '已拥有，升级不占名额' : `特殊能力名额 ${game.slotsUsed(G.P) + 1}/${game.slotMax(G.P)}（每局最多这么多种）`) : '';
+    const rec = !game.hasAttack(G.P) && ['t_shooter', 't_fog', 't_bind'].includes(u.id);
+    const pv = previewLines(u, G.P).map(l => `<small class="pv">· ${l}</small>`).join('');
+    b.innerHTML = `<b>${u.name}${u.max > 1 ? ` <small>(${n}/${u.max})</small>` : ''}<em class="chip">${tag ? game.TAGS[tag] : '通用'}</em>${rec ? '<em class="chip rec">推荐：能自动打怪</em>' : ''}</b><span>${u.desc}</span>` + pv +
       (slot ? `<small class="slot">${slot}</small>` : '') + `${u.bio ? `<i>自然界：${u.bio}</i>` : ''}`;
     b.onclick = () => {
       game.chooseUpgrade(u);
@@ -346,6 +391,7 @@ game.hooks.evolve = () => {
   const opts = game.evoOptions();
   if (!opts.length) { G.pendingEvo = 0; G.modal = false; return; }
   $('lvTitle').textContent = `本体进化 · 第 ${G.P.evo.length + 1} 阶段`;
+  $('lvSub').textContent = '选择一项进化';
   sfx('win');
   const box = $('cards');
   box.innerHTML = '';
@@ -445,15 +491,18 @@ requestAnimationFrame(frame);
 
 function updateHud(dt) {
   document.body.classList.toggle('modal', !!document.querySelector('.screen:not(.hide)'));
-  if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').style.opacity = 0; }
+  toastTick(dt);
+  tutorTick(dt);
   const G = game.G;
   if (!G || !G.S || G.S.phase !== 'play') return;
   const P = G.P, S = G.S;
   $('hpFill').style.width = Math.max(0, P.hp / P.maxHp * 100) + '%';
-  $('hpText').textContent = `${Math.ceil(P.hp)} / ${P.maxHp}`;
-  $('xpFill').style.width = Math.min(100, P.exp / game.needExp(P.level) * 100) + '%';
-  $('lvTag').textContent = 'Lv' + P.level;
-  $('stageTag').textContent = `第${G.stage + 1}关`;
+  $('hpText').textContent = `${Math.ceil(P.hp)} / ${Math.round(P.maxHp)}`;
+  const need = game.needExp(P.level);
+  $('xpFill').style.width = Math.min(100, P.exp / need * 100) + '%';
+  $('xpText').textContent = `${Math.floor(P.exp)} / ${need}  满了就升级`;
+  $('lvTag').textContent = `${P.level}级 经验`;
+  $('stageTag').textContent = `第${G.stage + 1}关 生命`;
   const dur = S.cfg.dur, frac = Math.min(1, S.time / dur);
   $('terrFill').style.width = frac * 100 + '%';
   $('terrGoal').style.left = Math.min(100, S.grace / dur * 100) + '%';
@@ -464,8 +513,8 @@ function updateHud(dt) {
   const ne = game.nextEvent();
   const ph = game.phaseOf(S);
   $('evTag').textContent = `【${game.PHASES[ph].name}】` + (ne && ne.in > 0 ? ` 下一个：${ne.name} ${mmss(ne.in)}` : '') + (() => { const h = game.hiveInfo(); return h && h.total ? ` · 虫巢 ${h.left}/${h.total}` : ''; })() + (S.hideT > 0 ? ' · 隐匿中' : '') + (S.fakeT > 0 ? ' · 假死中' : '');
-  $('stats').textContent = `分裂 -${Math.round(P.cost * n * 10) / 10} 生命 · 长度 ${P.reach} 格 · 隐蔽 ${Math.round(P.stealth * 100)}% · 地上菇 ${S.shrooms.length}` +
-    (P.mat ? ` · 菌毯 ${S.matCount}` : '') + (P.myco ? ` · 共生树 ${S.trees}` : '') + (P.precise ? ' · 精准' : ' · 只能定方向');
+  $('stats').textContent = `放菌丝花 ${Math.round(P.cost * n * 10) / 10} 生命 · 一次长 ${Math.round(P.reach * 10) / 10} 格 · 地上菇 ${S.shrooms.length} 个` +
+    (P.stealth > 0 ? ` · 隐蔽 ${Math.round(P.stealth * 100)}%` : '') + (P.mat ? ` · 菌毯 ${S.matCount}` : '') + (P.myco ? ` · 共生树 ${S.trees}` : '') + (P.precise ? ' · 精准生长' : '');
   show('splitBtn', P.maxSplit > 1);
   $('splitBtn').textContent = `×${n} 根`;
   const bi = game.bossInfo();
