@@ -68,6 +68,9 @@
   p { line-height: 1.6; margin: 6px 0; }
   b { color: var(--amber); }
   .sub { color: var(--muted); font-size: 14px; text-align: center; }
+  #moreList button { display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: 8px; text-align: left; }
+  #moreList img { width: 48px; height: 48px; border-radius: 8px; flex: none; }
+  #moreList b { display: block; } #moreList small { display: block; opacity: .75; font-size: 12px; }
   .col { display: flex; flex-direction: column; gap: 12px; align-items: stretch; width: min(300px, 100%); margin-top: 18px; }
   .spores { color: #bef264; font-weight: bold; }
   #logo { width: 120px; height: 120px; object-fit: contain; filter: drop-shadow(0 0 16px rgba(232,121,249,.45)); animation: bob 2.4s ease-in-out infinite; }
@@ -213,6 +216,7 @@
     <button id="helpBtn">怎么玩</button>
     <button id="settingsBtn">设置</button>
     <button id="aboutBtn">关于</button>
+    <button id="moreBtn" class="hide">更多游戏</button>
   </div>
   <div class="health">抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。<br>适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。</div>
   <div class="ver" id="verTag"></div>
@@ -241,6 +245,15 @@
     <p style="font-size:13px">本游戏不需要注册登录，不收集任何个人信息。存档和设置只保存在你自己的设备上，清除浏览器数据或在设置里清除存档后无法恢复。</p>
     <h2 style="margin-top:14px;font-size:17px">致谢与授权</h2>
     <p style="font-size:13px">像素字体 Silkscreen（作者 Jason Kottke），按 SIL Open Font License 1.1 授权使用。</p>
+    <button class="main" style="width:100%;margin-top:14px" data-close>返回</button>
+  </div>
+</div>
+
+<div id="more" class="screen hide">
+  <div class="panel">
+    <h2>更多游戏</h2>
+    <p class="sub" style="margin-bottom:10px">作者在 B站 的其他小游戏</p>
+    <div id="moreList"></div>
     <button class="main" style="width:100%;margin-top:14px" data-close>返回</button>
   </div>
 </div>

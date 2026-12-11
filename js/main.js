@@ -5,6 +5,7 @@ import { meta, saveMeta, TALENTS, BRANCHES, TIER_REQ, talentCost, rank, buyTalen
 import { VERSION, CHANGELOG } from './version.js';
 import { sfx, buzz, sfxState } from './sfx.js';
 import * as game from './game.js';
+import { setupMoreGames } from './more.js';
 
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle('hide', !on);
@@ -108,6 +109,7 @@ $('helpBtn').onclick = () => openOverlay('help');
 $('settingsBtn').onclick = () => openOverlay('settings');
 $('settingsBtn2').onclick = () => openOverlay('settings');
 $('aboutBtn').onclick = () => { renderAbout(); openOverlay('about'); };
+setupMoreGames(() => openOverlay('more'));
 $('verTag').textContent = 'v' + VERSION;
 
 function renderAbout() {
