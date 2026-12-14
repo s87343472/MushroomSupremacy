@@ -18,14 +18,14 @@ export const TALENTS = [
   { id: 'b_grow', branch: 'base', tier: 0, name: '萌发', desc: '菌丝生长速度 +4%', max: 10, base: 15 },
   { id: 'b_absorb', branch: 'base', tier: 0, name: '腐食', desc: '吸收速度 +3%', max: 10, base: 15 },
   { id: 'b_reach', branch: 'base', tier: 1, name: '远伸', desc: '菌丝长度 +0.25 格', max: 8, base: 35 },
-  { id: 'b_cost', branch: 'base', tier: 1, name: '节俭分裂', desc: '分裂消耗 -0.25 生命', max: 8, base: 35 },
-  { id: 'b_soil', branch: 'base', tier: 1, name: '厚土', desc: '土壤养分 +10%', max: 5, base: 35 },
+  { id: 'b_cost', branch: 'base', tier: 1, name: '节俭分裂', desc: '每放一次菌丝少花 0.25 生命', max: 8, base: 35 },
+  { id: 'b_soil', branch: 'base', tier: 1, name: '厚土', desc: '土壤给的经验和回血 +10%', max: 5, base: 35 },
   { id: 'b_sites', branch: 'base', tier: 2, name: '风向判读', desc: '每关可选落点 +1', max: 2, base: 120 },
   { id: 'b_lv', branch: 'base', tier: 2, name: '早熟', desc: '开局直接多升 1 级（多一次三选一）', max: 3, base: 150 },
   // 捕猎
   { id: 'h_bind', branch: 'hunt', tier: 0, name: '菌环收紧', desc: '缠绕菇伤害 +10%', max: 8, base: 15 },
   { id: 'h_poison', branch: 'hunt', tier: 0, name: '毒性', desc: '毒雾和中毒伤害 +15%', max: 8, base: 15 },
-  { id: 'h_corpse', branch: 'hunt', tier: 1, name: '饱餐', desc: '猎物尸体的养分 +10%', max: 6, base: 35 },
+  { id: 'h_corpse', branch: 'hunt', tier: 1, name: '饱餐', desc: '猎物尸体吃得更快 +10%', max: 6, base: 35 },
   { id: 'h_luck', branch: 'hunt', tier: 1, name: '猎手直觉', desc: '升级时更容易刷到进攻类能力', max: 3, base: 40 },
   { id: 'h_start', branch: 'hunt', tier: 2, name: '天生猎手', desc: '开局就能种孢子射手（不占特性槽）', max: 1, base: 300 },
   // 扩张
@@ -33,7 +33,7 @@ export const TALENTS = [
   { id: 's_mat', branch: 'spread', tier: 0, name: '菌毯织造', desc: '菌毯铺开速度 +10%', max: 6, base: 15 },
   { id: 's_tough', branch: 'spread', tier: 1, name: '坚实菌柄', desc: '地上菇生命 +8%', max: 6, base: 35 },
   { id: 's_luck', branch: 'spread', tier: 1, name: '生态直觉', desc: '升级时更容易刷到生态类能力', max: 3, base: 40 },
-  { id: 's_tree', branch: 'spread', tier: 2, name: '共生网络', desc: '每棵共生树提供的养分 +15%', max: 5, base: 90 },
+  { id: 's_tree', branch: 'spread', tier: 2, name: '共生网络', desc: '每棵共生树给的经验和回血 +15%', max: 5, base: 90 },
   // 繁殖
   { id: 'p_spore', branch: 'spore', tier: 0, name: '孢子储备', desc: '种菇消耗的养分 -5%', max: 6, base: 15 },
   { id: 'p_fruit', branch: 'spore', tier: 0, name: '出菇季', desc: '出菇间隔 -8%', max: 6, base: 15 },
