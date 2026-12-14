@@ -81,7 +81,7 @@ export const UPGRADES = [
     bio: '菌丝尖端会朝着养分的方向弯曲生长，主动去“够”食物' },
   { id: 'transport', name: '养分快运', desc: '营养在菌丝里的运输速度 +30%', max: 3, apply: P => { P.transport *= 1.3; } },
   { id: 'nutri', name: '丰收', desc: '每份营养换到的养分 +15%（养分用来种菇）', max: 4, apply: P => { P.nutriMul += 0.15; } },
-  { id: 'precise', name: '精准生长', desc: '菌丝停在你松手的位置，不再一路长到底', max: 1, minLv: 3, apply: P => { P.precise = true; } },
+  { id: 'precise', name: '精准生长', desc: '菌丝停在你松手的位置，不再一路长到底；长得短花得少（最少 4 成）', max: 1, minLv: 3, apply: P => { P.precise = true; } },
   { id: 'split', name: '多重分裂', desc: '一次能放出的菌丝 +1 根（放之前可选根数）', max: 2, minLv: 5, req: P => P.precise, apply: P => { P.maxSplit += 1; } },
   // 进攻菇
   { id: 't_shooter', name: '孢子射手', desc: '解锁地上菇：孢子射手，向最近的敌人喷射孢子', max: 1, apply: P => { P.towers.shooter = true; },
@@ -553,6 +553,12 @@ function linkTarget(from, tx, ty) {
   return best;
 }
 
+/** Life a hypha of length `len` costs: with 精准生长 it scales with the length (at least 40 %). */
+function hyphaCost(len) {
+  const P = G.P;
+  return P.precise ? Math.max(0.4, Math.min(1, len / P.reach)) * P.cost : P.cost;
+}
+
 export function planBranches(from, tx, ty) {
   const P = G.P;
   const dx = tx - from.x, dy = ty - from.y, dist = Math.hypot(dx, dy);
@@ -561,14 +567,15 @@ export function planBranches(from, tx, ty) {
   if (tgt) {
     const d = Math.hypot(tgt.x - from.x, tgt.y - from.y), ux = (tgt.x - from.x) / d, uy = (tgt.y - from.y) / d;
     const r = rayEnd(from.x, from.y, ux, uy, Math.max(0.5, d - 0.3));
-    const ok = P.hp > P.cost && r.len >= d - 0.9;
-    return { rays: [{ dx: ux, dy: uy, ...r }], cost: P.cost, ok, link: tgt, blockedLink: !ok && P.hp > P.cost };
+    const cost = hyphaCost(d);
+    const ok = P.hp > cost && r.len >= d - 0.9;
+    return { rays: [{ dx: ux, dy: uy, ...r }], cost, ok, link: tgt, blockedLink: !ok && P.hp > cost };
   }
   const base = Math.atan2(dy, dx);
   const n = Math.min(G.split, P.maxSplit);
   const offs = n === 1 ? [0] : n === 2 ? [-0.22, 0.22] : [-0.38, 0, 0.38];
   const len = P.precise ? Math.min(dist, P.reach) : P.reach;
-  const cost = P.cost * n;
+  const cost = hyphaCost(len) * n;
   const farLink = dist > P.reach + 0.6 && !!nearestNode(tx, ty, Math.max(0.9, 26 / (G.zoom * 16)), q => q !== from);
   const rays = offs.map(o => { const a = base + o; return { dx: Math.cos(a), dy: Math.sin(a), ...rayEnd(from.x, from.y, Math.cos(a), Math.sin(a), len) }; });
   return { rays, cost, ok: P.hp > cost && rays.some(r => r.len >= 0.5), farLink };
