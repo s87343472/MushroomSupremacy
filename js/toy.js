@@ -10,6 +10,17 @@ export async function can(ability) {
   return supCache[ability];
 }
 export const inToy = () => !!T();
+// 平台按 Toy 限制云存档和排行榜的请求频率（所有玩家共用额度），超了会报 307044
+const limited = e => e && (e.code === 307044 || e.code === '307044');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+/** 被限流时等 2~4 秒再试一次；其它错误照常抛出 */
+async function once(fn) {
+  try { return await fn(); } catch (e) {
+    if (!limited(e)) throw e;
+    await sleep(2000 + Math.random() * 2000);
+    return fn();
+  }
+}
 
 // ---------- 云存档：每条最多 1KB，长字符串拆成几段 ----------
 const CHUNK = 900;
@@ -19,16 +30,16 @@ export async function cloudSave(key, str) {
   for (let i = 0; i < str.length; i += CHUNK) parts.push(str.slice(i, i + CHUNK));
   const items = { [key + '_n']: String(parts.length) };
   parts.forEach((p, i) => { items[key + '_' + i] = p; });
-  try { await T().setCloudStorage(items); return true; } catch (e) { console.warn('[toy] 云存档失败', e); return false; }
+  try { await once(() => T().setCloudStorage(items)); return true; } catch (e) { console.warn('[toy] 云存档失败', e); return false; }
 }
 export async function cloudLoad(key) {
   if (!(await can('getCloudStorage'))) return null;
   try {
-    const head = await T().getCloudStorage([key + '_n']);
+    const head = await once(() => T().getCloudStorage([key + '_n']));
     const n = +head[key + '_n'] || 0;
     if (!n) return null;
     const keys = []; for (let i = 0; i < n; i++) keys.push(key + '_' + i);
-    const d = await T().getCloudStorage(keys);
+    const d = await once(() => T().getCloudStorage(keys));
     return keys.map(k => d[k] || '').join('');
   } catch (e) { console.warn('[toy] 读云存档失败', e); return null; }
 }
@@ -55,7 +66,10 @@ export async function flushScores() {
   let ok = true;
   for (const kind of Object.keys(p)) {
     try { await T().submitScore({ board: BOARDS[kind].board, score: p[kind] }); delete p[kind]; }
-    catch (e) { ok = false; console.warn('[toy] 提交成绩失败', e); }
+    catch (e) {
+      ok = false; console.warn('[toy] 提交成绩失败', e);
+      if (limited(e)) break; // 被限流：剩下的留在本地，下次再补
+    }
   }
   setPending(p);
   return ok;
