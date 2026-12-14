@@ -196,7 +196,7 @@ export const EVO_LV = [6, 12, 18];
 export const EVOS = [
   [
     { id: 'iron', name: '铁盔菌', desc: '本体生命上限 +60%，受到的伤害 -20%', tint: [150, 175, 210], apply: P => { P.maxHp = Math.round(P.maxHp * 1.6); P.hp = P.maxHp; P.armor = Math.min(0.7, P.armor + 0.2); } },
-    { id: 'gun', name: '孢弹菌', desc: '本体每秒向 4 格内最近的敌人喷一发孢子，伤害 8（享受元素效果）', tint: [255, 140, 40], apply: P => { P.coreGun = (P.coreGun || 0) + 1; } },
+    { id: 'gun', name: '孢弹菌', desc: '本体每秒向 4 格内最近的敌人喷一发孢子，伤害 8（享受元素和伤害加成）', tint: [255, 140, 40], apply: P => { P.coreGun = (P.coreGun || 0) + 1; } },
     { id: 'root', name: '深根菌', desc: '扎根处土壤的回血和经验翻倍，本体每秒回复 1% 生命上限', tint: [110, 200, 80], apply: P => { P.soilMul *= 2; P.coreRegen = 0.01; } },
   ],
   [
@@ -229,7 +229,7 @@ export const SHROOM_EVO = {
   halluc: ['一次迷惑 2 个敌人，范围 +0.5 格，生命 +50%', '迷惑范围内所有敌人，范围再 +0.5 格，迷失 3 秒 → 6 秒'],
   bind: ['多缠住 1 个敌人，每秒吸血 3 → 4.2，生命 +50%', '再多缠 1 个，能定住更大的怪，每秒吸血 5.4'],
   glow: ['吸引范围 5 → 6 格，生命 +50%', '吸引范围 7 格，每秒给 3 格内的地上菇回 3 血'],
-  trap: ['伤害 30 → 42，9 秒就能重新埋伏', '炸开时伤到 1.6 格内所有敌人，伤害 42 → 76，5 秒就能重新埋伏'],
+  trap: ['伤害 30 → 42，9 秒就能重新埋伏，生命 +50%', '炸开时伤到 1.6 格内所有敌人，伤害 42 → 76，5 秒就能重新埋伏'],
 };
 export function evolveCost(s) { return Math.round(TT[s.type].cost * (s.lv === 1 ? 1.2 : 2.4) * G.P.costMul); }
 export function evolveShroom(s) {

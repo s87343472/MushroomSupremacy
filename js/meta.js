@@ -25,7 +25,7 @@ export const TALENTS = [
   // 捕猎
   { id: 'h_bind', branch: 'hunt', tier: 0, name: '菌环收紧', desc: '缠绕菇伤害 +10%', max: 8, base: 15 },
   { id: 'h_poison', branch: 'hunt', tier: 0, name: '毒性', desc: '毒雾和中毒伤害 +15%', max: 8, base: 15 },
-  { id: 'h_corpse', branch: 'hunt', tier: 1, name: '饱餐', desc: '猎物尸体的养分 +10%', max: 6, base: 35 },
+  { id: 'h_corpse', branch: 'hunt', tier: 1, name: '饱餐', desc: '猎物尸体吃得更快 +10%', max: 6, base: 35 },
   { id: 'h_luck', branch: 'hunt', tier: 1, name: '猎手直觉', desc: '升级三选一时，进攻类能力出现的权重 +80%', max: 3, base: 40 },
   { id: 'h_start', branch: 'hunt', tier: 2, name: '天生猎手', desc: '开局就能种孢子射手（不占特性槽）', max: 1, base: 300 },
   // 扩张
