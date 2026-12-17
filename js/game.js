@@ -681,9 +681,10 @@ function computeLight() {
       if ((tx + 0.5 - x) ** 2 + (ty + 0.5 - y) ** 2 <= r * r) { S.lit[k] = 1; if (!S.explored[k]) { S.explored[k] = 1; newTiles++; } }
     }
   };
-  const sg = P.sight + (S.blizzard > 0 ? EXTREME.winter.sight : 0), bz = S.blizzard > 0 ? EXTREME.winter.sight : 0; // 暴风雪：视野变小
+  const sg = P.sight + (S.blizzard > 0 ? EXTREME.winter.sight : 0); // 暴风雪：菌丝和本体的视野变小
   for (const n of S.nodes) if (live(n)) mark(n.x, n.y, Math.max(1, n.i === 0 ? sg + 1.5 : sg));
-  for (const s of S.shrooms) if (s.alive) mark(s.x, s.y, Math.max(1, (s.type === 'glow' ? 4 + P.el.light + bz : sg + 0.5 + P.el.light) + (s.type === 'receiver' ? (s.lv - 1) * 1.5 : 0)));
+  // 地上菇自身的照明不受暴风雪影响（否则射手打不到 1 格外的怪），暴风雪只缩小菌丝和本体的视野
+  for (const s of S.shrooms) if (s.alive) mark(s.x, s.y, (s.type === 'glow' ? 4 + P.el.light : P.sight + 0.5 + P.el.light) + (s.type === 'receiver' ? (s.lv - 1) * 1.5 : 0));
   if (P.evo.includes('giant')) mark(S.core.x, S.core.y, Math.max(1, sg + 1.5));
   for (const f of S.foods) if (S.lit[Math.floor(f.y) * W + Math.floor(f.x)]) f.seen = true;
   if (newTiles && S.phase === 'play') gainExp(newTiles * 0.05);
@@ -1688,7 +1689,7 @@ function updateFrost(dt) {
     const ft = fr[S.fi], bz = S.fi === S.cfg.blizzard;
     if (ft != null && !S.frostWarned && S.time >= ft - sm.frostWarn) {
       S.frostWarned = true;
-      if (bz) hooks.toast(Math.round(ft - S.time) + ' 秒后暴风雪：霜冻 ' + sm.frostDur * BZ.frostMul + ' 秒，视野 ' + BZ.sight + ' 格，怪物也变慢', 5);
+      if (bz) hooks.toast(Math.round(ft - S.time) + ' 秒后暴风雪：霜冻 ' + sm.frostDur * BZ.frostMul + ' 秒，菌丝和本体的视野 ' + BZ.sight + ' 格，怪物也变慢', 5);
       else hooks.toast(Math.round(ft - S.time) + ' 秒后霜冻：离本体和地上菇 ' + sm.frostR + ' 格外的菌丝会停止生长（光菇 ' + sm.frostGlowR + ' 格）', 4);
       hooks.sfx('wave'); hooks.buzz(60);
     }

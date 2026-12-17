@@ -166,7 +166,7 @@ function extremeTexts() {
   a.tip = `第 ${E.from} 关起有倒春寒：每次雨停 ${a.delay} 秒后霜冻 ${a.frostDur} 秒，离本体和地上菇 ${NEUTRAL.frostR} 格外的菌丝停长。`;
   b.tip = `第 ${E.from} 关起有热浪：第二次干旱变成热浪，时长 ×${b.durMul}，开始时来一群火甲虫（${b.burners} 只起）。`;
   c.tip = `第 ${E.from} 关起有虫灾：一群蕈甲（${c.count} 只起）专门去吃地上的食物，吃完再来找你。`;
-  d.tip = `第 ${E.from} 关起有暴风雪：第 ${d.which} 次霜冻变成暴风雪，霜冻 ${fd} → ${fd * d.frostMul} 秒，期间视野 ${d.sight} 格、怪物慢 ${Math.round((1 - d.spdMul) * 100)}%。`;
+  d.tip = `第 ${E.from} 关起有暴风雪：第 ${d.which} 次霜冻变成暴风雪，霜冻 ${fd} → ${fd * d.frostMul} 秒，期间菌丝和本体的视野 ${d.sight} 格（地上菇照明不变）、怪物慢 ${Math.round((1 - d.spdMul) * 100)}%。`;
   for (const k of ['spring', 'summer', 'autumn', 'winter']) E[k].help = '极端天气·' + E[k].name + '（来之前 ' + E.warn + ' 秒提示）：' + E[k].tip.replace(/^第 \d+ 关起有[^：]+：/, '');
 }
 extremeTexts();
