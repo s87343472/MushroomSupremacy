@@ -20,6 +20,7 @@ export const NEUTRAL = {
   spdMul: 1,            // 怪物移动速度倍数
   countMul: 1,          // 怪物数量倍数（虫潮、行军、虫巢、平时刷新）
   waveMul: 1,           // 只针对虫潮的数量倍数
+  waveHpMul: 1,         // 只针对虫潮里每只虫子的血量倍数
   foodMul: 1,           // 食物数量倍数（开局数量、上限、刷新速度）
   litterMul: 1,         // 落叶地倍数
   corpseFoodMul: 1,     // 地上的虫尸、兽骨出现权重倍数
@@ -40,7 +41,7 @@ export const SEASONS = {
   },
   autumn: {
     id: 'autumn', name: '秋', title: '秋 · 囤粮', color: '#fb923c', ink: '#431407',
-    rules: { foodMul: 1.4, litterMul: 1.5, corpseFoodMul: 2, waveMul: 1.15, hpMul: 0.9 },
+    rules: { foodMul: 1.4, litterMul: 1.5, corpseFoodMul: 2, waveMul: 1.15, waveHpMul: 0.9 },
   },
   winter: {
     id: 'winter', name: '冬', title: '冬 · 熬过去', color: '#e0f2fe', ink: '#0c4a6e',
@@ -72,8 +73,8 @@ function texts(id) {
     help: `干旱来 ${r.droughts} 次（吸收减半、菌丝变慢、本体脚下的土壤不回血）。离水 ${r.wetR} 格内的菌丝不受干旱影响，干旱时这些地方会泛起浅蓝色；本体在水边也照常回血。干旱期间怪物移动快 ${pct(r.droughtSpd)}。第 ${r.fireFrom} 关起每波虫潮多 ${r.fireExtra} 只火甲虫。`,
   };
   if (id === 'autumn') return {
-    tip: `秋：食物多 ${pct(r.foodMul)}、落叶地多 ${pct(r.litterMul)}；虫潮多 ${pct(r.waveMul)}，怪物血量 ${more(r.hpMul)}。建议：多吃多囤，早点种进攻菇。`,
-    help: `食物多 ${pct(r.foodMul)}（刷得也快），落叶地多 ${pct(r.litterMul)}，地上的虫尸、兽骨更常见。虫潮数量多 ${pct(r.waveMul)}，怪物血量 ${more(r.hpMul)}。`,
+    tip: `秋：食物多 ${pct(r.foodMul)}、落叶地多 ${pct(r.litterMul)}；虫潮多 ${pct(r.waveMul)}，但虫潮里每只血量 ${more(r.waveHpMul)}。建议：多吃多囤，早点种进攻菇。`,
+    help: `食物多 ${pct(r.foodMul)}（刷得也快），落叶地多 ${pct(r.litterMul)}，地上的虫尸、兽骨更常见。虫潮数量多 ${pct(r.waveMul)}，虫潮里每只虫子血量 ${more(r.waveHpMul)}（Boss、精英和平时的怪物不变）。`,
   };
   return {
     tip: `冬：食物少 ${pct(r.foodMul)}、菌丝慢 ${pct(r.growMul)}；怪物少 ${pct(r.countMul)}，但血量 ${more(r.hpMul)}、慢 ${pct(r.spdMul)}。每 ${r.frostEvery} 秒霜冻 ${r.frostDur} 秒，离地上菇 ${r.frostR} 格外的菌丝停长（光菇 ${r.frostGlowR} 格）。冰霜减速${half(r.iceMul)}，灼烧伤害 ${more(r.fireMul)}。`,
