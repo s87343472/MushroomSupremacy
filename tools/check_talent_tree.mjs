@@ -36,7 +36,7 @@ step('孢压', () => {
   const s = plant('shooter', 2, 0), m = mon('beetle', s.x + 1, s.y);
   g.G.S.lit.fill(1); s.cd = 0;
   simShrooms(0.5, [m]);
-  check('孢压', near(lost(m), 6), `射手一发 ${f3(lost(m))}（应 6）`);
+  check('孢压', near(lost(m), 5.5), `射手一发 ${f3(lost(m))}（应 5.5）`);
 });
 step('埋伏', () => {
   newGame('hide', { k_trap: 5 });

@@ -56,9 +56,9 @@ const MT = {
 export const TT = {
   receiver: { name: '小蘑菇', cost: 12, hp: 25, size: 16, desc: '收食物的小站：菌丝吃到的东西送到最近的蘑菇就算数，离本体远时种一个' },
   shooter: { name: '孢子射手', cost: 35, hp: 30, size: 20, range: 4, dmg: 5, cd: 0.9, desc: '每 0.9 秒向 4 格内最近的敌人喷一发孢子，伤害 5' },
-  fog: { name: '毒雾菇', cost: 55, hp: 35, size: 20, range: 2.5, dps: 3, cd: 2, desc: '每 2 秒放一次毒雾：2.5 格内的敌人中毒，每秒掉 3 血' },
-  halluc: { name: '致幻菇', cost: 60, hp: 30, size: 21, range: 3, cd: 7, desc: '让 3 格内最近的 1 个敌人迷失方向乱走 3 秒，冷却 7 秒（对 Boss 无效）' },
-  bind: { name: '缠绕菇', cost: 55, hp: 40, size: 21, range: 2.2, dps: 3, desc: '缠住 2.2 格内 1 个敌人（Boss 除外），每秒掉 3 血；最小的怪（林间小鬼、蕈甲）会被定住，其余只减速' },
+  fog: { name: '毒雾菇', cost: 45, hp: 35, size: 20, range: 2.5, dps: 4, cd: 2, desc: '每 2 秒放一次毒雾：2.5 格内的敌人中毒，每秒掉 4 血' },
+  halluc: { name: '致幻菇', cost: 45, hp: 30, size: 21, range: 3, cd: 7, desc: '让 3 格内最近的 1 个敌人迷失方向乱走 3 秒，冷却 7 秒（对 Boss 无效）' },
+  bind: { name: '缠绕菇', cost: 45, hp: 40, size: 21, range: 2.2, dps: 3, desc: '缠住 2.2 格内 1 个敌人（Boss 除外），每秒掉 3 血；最小的怪（林间小鬼、蕈甲）会被定住，其余只减速' },
   glow: { name: '光菇', cost: 60, hp: 140, size: 25, armor: 0.3, taunt: 5, desc: '生命 140、受到的伤害 -30%，把 5 格内的敌人吸引过来打它' },
   trap: { name: '陷阱菇', cost: 40, hp: 20, size: 18, trigger: 1.1, dmg: 30, aoe: 1.6, rearm: 12, desc: '埋着不会被攻击；敌人走到 1.1 格内就爆炸，只炸这 1 个，伤害 30，12 秒后重新埋伏' },
   decoy: { name: '替身菇', cost: 0, hp: 60, size: 21, taunt: 7, desc: '' },
@@ -136,7 +136,7 @@ export const UPGRADES = [
   // 进攻菇
   { id: 't_shooter', name: '孢子射手', desc: '解锁地上菇：孢子射手，每 0.9 秒向 4 格内最近的敌人喷一发孢子，伤害 5', max: 1, req: P => !P.towers.shooter, apply: P => { P.towers.shooter = true; },
     bio: '水玉霉能把孢子囊像炮弹一样射出两米多远' },
-  { id: 't_fog', name: '毒雾菇', desc: '解锁地上菇：毒雾菇，每 2 秒放毒雾，2.5 格内敌人每秒掉 3 血', max: 1, minLv: 3, apply: P => { P.towers.fog = true; },
+  { id: 't_fog', name: '毒雾菇', desc: '解锁地上菇：毒雾菇，每 2 秒放毒雾，2.5 格内敌人每秒掉 4 血', max: 1, minLv: 3, apply: P => { P.towers.fog = true; },
     bio: '很多真菌会分泌毒素，抑制周围的生物' },
   { id: 't_halluc', name: '致幻菇', desc: '解锁地上菇：致幻菇，让 3 格内最近的 1 个敌人迷失方向 3 秒，冷却 7 秒', max: 1, minLv: 4, apply: P => { P.towers.halluc = true; },
     bio: '裸盖菇等真菌含有致幻成分，动物吃了会神志不清' },
@@ -302,7 +302,7 @@ export const SHROOM_EVO = {
   // 每升 1 级：生命 +50%，伤害 +40%，射程/范围 +0.5 格（下面写的是各自的具体效果）
   receiver: ['生命 +50%，照亮范围 +1.5 格', '照亮范围再 +1.5 格，每秒自己产生 0.4 养分'],
   shooter: ['伤害 5 → 7，射程 +0.5 格，生命 +50%', '伤害 7 → 9，射程再 +0.5 格，一次射两个目标'],
-  fog: ['每秒毒伤 3 → 4.2，范围 +0.5 格，生命 +50%', '每秒毒伤 4.2 → 5.4，范围再 +0.5 格，还让敌人减速 2 秒'],
+  fog: ['每秒毒伤 4 → 5.6，范围 +0.5 格，生命 +50%', '每秒毒伤 5.6 → 7.2，范围再 +0.5 格，还让敌人减速 2 秒'],
   halluc: ['一次迷惑 2 个敌人，范围 +0.5 格，生命 +50%', '迷惑范围内所有敌人，范围再 +0.5 格，迷失 3 秒 → 6 秒'],
   bind: ['多缠住 1 个敌人，每秒吸血 3 → 4.2，生命 +50%', '再多缠 1 个，能定住更大的怪，每秒吸血 5.4'],
   glow: ['吸引范围 5 → 6 格，生命 +50%', '吸引范围 7 格，每秒给 3 格内的地上菇回 3 血'],
@@ -365,7 +365,7 @@ function newP() {
     healMul: 1 + rank('c_heal') * 0.06, actCdMul: 1 - rank('c_smoke') * 0.06, slotBonus: rank('c_slot'),
     luck: { hunt: rank('h_luck'), mire: rank('p_luck'), eco: rank('s_luck'), guard: rank('c_luck') },
     // 0.16.0 新天赋（孢射 / 菌雾 / 坚守）
-    shotMul: 1 + rank('k_shot') * 0.04, trapMul: 1 + rank('k_trap') * 0.08, trapCd: 1 - rank('k_trap') * 0.04,
+    shotMul: 1 + rank('k_shot') * 0.02, trapMul: 1 + rank('k_trap') * 0.08, trapCd: 1 - rank('k_trap') * 0.04,
     lampAdd: rank('k_lamp') * 0.25, emberMul: 1 + rank('k_ember') * 0.15,
     chainR: 2.5 + (rank('k_chain') > 0 ? 0.5 : 0), chainPct: 0.6 + rank('k_chain') * 0.1,
     hazeCd: 1 - rank('m_haze') * 0.06, confVuln: rank('m_haze') * 0.05, mireRange: rank('m_spread') * 0.15,

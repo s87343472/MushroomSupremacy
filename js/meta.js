@@ -28,7 +28,7 @@ export const TALENTS = [
   { id: 'b_sites', branch: 'base', tier: 2, name: '风向判读', desc: '每关可选落点 +1', max: 2, base: 120 },
   { id: 'b_lv', branch: 'base', tier: 2, name: '早熟', desc: '第 1 关开局直接多升 1 级（多一次三选一）', max: 3, base: 150 },
   // 孢射：孢子射手、陷阱菇、本体孢弹、元素孢子（“打中才算”）
-  { id: 'k_shot', branch: 'hunt', tier: 0, name: '孢压', desc: '孢子射手和本体孢弹的伤害 +4%', max: 8, base: 15 },
+  { id: 'k_shot', branch: 'hunt', tier: 0, name: '孢压', desc: '孢子射手和本体孢弹的伤害 +2%', max: 8, base: 15 },
   { id: 'k_trap', branch: 'hunt', tier: 0, name: '埋伏', desc: '陷阱菇伤害 +8%，重新埋伏的时间 -4%', max: 6, base: 15 },
   { id: 'k_lamp', branch: 'hunt', tier: 1, name: '孢灯', desc: '地上菇照亮范围 +0.25 格（看得更远，更早发现敌人和食物）', max: 4, base: 35 },
   { id: 'k_ember', branch: 'hunt', tier: 1, name: '余烬', desc: '灼烧和命中中毒的每秒伤害 +15%', max: 5, base: 35 },
