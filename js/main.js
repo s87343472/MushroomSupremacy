@@ -9,6 +9,10 @@ import * as game from './game.js';
 import { previewLines } from './preview.js';
 import { startTutor, updateTutor } from './tutor.js';
 import { setupMoreGames } from './more.js';
+import { SEASONS } from './seasons.js';
+
+// 帮助页“四季”：文字直接取自季节数值表，保证和实际规则一致
+for (const el of document.querySelectorAll('[data-season-help]')) el.textContent = SEASONS[el.dataset.seasonHelp].help;
 
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle('hide', !on);
@@ -252,7 +256,7 @@ function enterSitePhase() {
   show('siteBar');
   $('siteTitle').textContent = cfg.name + ' / ' + STAGE_COUNT;
   const grace = game.G.S.grace;
-  $('siteDesc').innerHTML = cfg.desc + `<br>撑过 <b>${(cfg.dur / 60).toFixed(1).replace('.0', '')} 分钟</b>就过关。前 <b>${Math.round(grace / 6) / 10} 分钟</b>是潜伏期，怪物发现不了你。` + (cfg.boss ? '<br><b>本关有 Boss。</b>' : '') + (cfg.specials.length ? '<br>会破坏菌丝的敌人：<b>' + cfg.specials.join('、') + '</b>' : '');
+  $('siteDesc').innerHTML = cfg.desc + `<br>撑过 <b>${(cfg.dur / 60).toFixed(1).replace('.0', '')} 分钟</b>就过关。前 <b>${Math.round(grace / 6) / 10} 分钟</b>是潜伏期，怪物发现不了你。` + (cfg.boss ? '<br><b>本关有 Boss。</b>' : '') + (cfg.specials.length ? '<br>会破坏菌丝的敌人：<b>' + cfg.specials.join('、') + '</b>' : '') + seasonLine();
   // 推荐：食物多、离怪物路远、土壤肥的落点
   let best = 0, bs = -1e9;
   game.G.S.sites.forEach((_, i) => { const f = game.siteInfo(i), sc = f.food * 2 + Math.min(f.near, 7) + f.soil * 3; if (sc > bs) { best = i; bs = sc; } });
@@ -271,6 +275,14 @@ function enterSitePhase() {
     b.onclick = () => game.hooks.site(i);
     box.appendChild(b);
   });
+}
+
+// 进关时的季节说明（第 1 关只有景色）
+function seasonLine() {
+  const si = game.seasonInfo();
+  if (!si) return '';
+  const head = `<br><b class="seasonChip" style="background:${si.color};color:${si.ink}">${si.name}</b> `;
+  return head + (si.rules ? si.tip.replace(si.name + '：', '') : '春天的景色。从第 2 关起，每个季节有不同的规则。');
 }
 
 let siteBest = -1;
@@ -296,6 +308,8 @@ $('rootBtn').onclick = () => {
   show('siteBar', false);
   show('hud'); show('controls');
   if (!game.G.tutor) game.hooks.toast('按住蘑菇向外拖动放出菌丝；吃到的东西要运回蘑菇才算数', 4);
+  const si = game.seasonInfo();
+  if (si && si.rules) game.hooks.toast(si.tip, 6);
 };
 
 // ---------- 局内控件 ----------
@@ -550,6 +564,11 @@ function updateHud(dt) {
   $('xpText').textContent = `${Math.floor(P.exp)} / ${need}  满了就升级`;
   $('lvTag').textContent = `${P.level}级 经验`;
   $('stageTag').textContent = `第${G.stage + 1}关 生命`;
+  const si = game.seasonInfo();
+  if (si) {
+    const st = $('seasonTag');
+    if (st.dataset.id !== si.id) { st.dataset.id = si.id; st.textContent = si.name; st.style.background = si.color; st.style.color = si.ink; st.title = si.title; }
+  }
   const dur = S.cfg.dur, frac = Math.min(1, S.time / dur);
   $('terrFill').style.width = frac * 100 + '%';
   $('terrGoal').style.left = Math.min(100, S.grace / dur * 100) + '%';
@@ -559,7 +578,8 @@ function updateHud(dt) {
   const n = Math.min(G.split, P.maxSplit);
   const ne = game.nextEvent();
   const ph = game.phaseOf(S);
-  $('evTag').textContent = `【${game.PHASES[ph].name}】` + (ne && ne.in > 0 ? ` 下一个：${ne.name} ${mmss(ne.in)}` : '') + (() => { const h = game.hiveInfo(); return h && h.total ? ` · 虫巢 ${h.left}/${h.total}` : ''; })() + (S.hideT > 0 ? ' · 隐匿中' : '') + (S.fakeT > 0 ? ' · 假死中' : '');
+  $('evTag').textContent = `【${game.PHASES[ph].name}】` + (ne && ne.in > 0 ? ` 下一个：${ne.name} ${mmss(ne.in)}` : '') + (() => { const h = game.hiveInfo(); return h && h.total ? ` · 虫巢 ${h.left}/${h.total}` : ''; })() + (S.hideT > 0 ? ' · 隐匿中' : '') + (S.fakeT > 0 ? ' · 假死中' : '') +
+    (si && si.frost > 0 ? ` · 霜冻 ${mmss(si.frost)}` : si && si.frostIn != null && si.frostIn <= si.frostWarn && si.frostIn > 0 ? ` · 霜冻将至 ${mmss(si.frostIn)}` : '');
   $('stats').textContent = `放菌丝花 ${Math.round(P.cost * n * 10) / 10} 生命 · 一次长 ${Math.round(P.reach * 10) / 10} 格 · 地上菇 ${S.shrooms.length} 个` +
     (P.stealth > 0 ? ` · 隐蔽 ${Math.round(P.stealth * 100)}%` : '') + (P.mat ? ` · 菌毯 ${S.matCount}` : '') + (P.myco ? ` · 共生树 ${S.trees}` : '') + (P.precise ? ' · 精准生长' : '');
   show('splitBtn', P.maxSplit > 1);

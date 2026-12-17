@@ -4,6 +4,7 @@
 import { W, H, T, STAGE_COUNT, stageConfig, blocked, inMap, generate, findPath, paintTerrain, rng } from './world.js';
 import { IMG, ANIM, tintCap } from './sprites.js';
 import { rank } from './meta.js';
+import { SEASONS, LOOK, scaleCount } from './seasons.js';
 
 export const hooks = { toast() {}, levelUp() {}, evolve() {}, stageClear() {}, end() {}, site() {}, sfx() {}, buzz() {}, select() {} };
 export const settings = { hiRes: true };
@@ -319,7 +320,7 @@ export function startStage(i) {
   const w = generate(seed, cfg, 4 + rank('b_sites'));
   R = rng(seed ^ 0x9e3779b9);
   const S = {
-    cfg, map: w.map, loops: w.loops, sites: w.sites, terrain: paintTerrain(w.map, seed, w.loops, cfg.id),
+    cfg, map: w.map, loops: w.loops, sites: w.sites, terrain: paintTerrain(w.map, seed, w.loops, cfg.id, cfg.season),
     phase: 'site', time: 0,
     explored: new Uint8Array(W * H), lit: new Uint8Array(W * H), pathDist: pathDistance(w.map),
     nodes: [], grid: Array.from({ length: W * H }, () => []), branches: [], packets: [],
@@ -330,7 +331,8 @@ export function startStage(i) {
     grace: cfg.grace + (G.P.graceBonus ? (i === 0 ? G.P.graceBonus : G.P.graceBonus / 2) : 0),
     strikes: [], acid: new Float32Array(W * H), acidTiles: new Set(), ei: 0, phaseI: -1, warned: false, drought: 0, moleLeft: 0, moleT: 0, moles: [], ping: null,
     cd: { hide: 0, fake: 0, decoy: 0, heal: 0 }, hideT: 0, fakeT: 0, healT: 0,
-    lureT: 8, fruitT: 25, ringT: 30, rainT: 60 + Math.random() * 40, rain: 0, scleroUsed: false, deliverT: 0,
+    lureT: 8, fruitT: 25, ringT: 30, rainT: cfg.sm.rainFirst[0] + Math.random() * (cfg.sm.rainFirst[1] - cfg.sm.rainFirst[0]), rain: 0, scleroUsed: false, deliverT: 0,
+    frost: 0, fi: 0, frostWarned: false, wet: cfg.sm.wetR ? wetMap(w.map, cfg.sm.wetR) : null,
   };
   G.S = S;
   G.plantType = null;
@@ -355,6 +357,35 @@ export function startStage(i) {
   updateFog();
   fitMap();
   saveRun();
+}
+
+// 夏季：离水 r 格内（横竖斜都算）的格子不受干旱影响
+function wetMap(map, r) {
+  const wet = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (map[y * W + x] !== T.WATER) continue;
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (inMap(x + dx, y + dy)) wet[(y + dy) * W + x + dx] = 1;
+  }
+  return wet;
+}
+// 这个位置此刻是否受干旱影响
+function dryAt(x, y) {
+  const S = G.S;
+  return S.drought > 0 && !(S.wet && S.wet[Math.floor(y) * W + Math.floor(x)]);
+}
+// 冬季霜冻：离本体和地上菇 4 格内、光菇 5 格内的菌丝照常生长
+function frostSafe(x, y) {
+  const S = G.S, sm = S.cfg.sm;
+  if (S.core && Math.hypot(S.core.x - x, S.core.y - y) <= sm.frostR) return true;
+  for (const s of S.shrooms) if (s.alive && s.type !== 'decoy' && Math.hypot(s.x - x, s.y - y) <= (s.type === 'glow' ? sm.frostGlowR : sm.frostR)) return true;
+  return false;
+}
+export function seasonInfo() {
+  const S = G && G.S;
+  if (!S) return null;
+  const se = SEASONS[S.cfg.season], f = S.cfg.frosts && S.cfg.frosts[S.fi];
+  return { id: se.id, name: se.name, title: se.title, color: se.color, ink: se.ink, rules: S.cfg.n > 1, tip: se.tip + (S.cfg.n >= S.cfg.sm.fireFrom && se.tipHard ? se.tipHard : ''),
+    frost: S.frost, frostIn: f != null ? f - S.time : null, frostWarn: S.cfg.sm.frostWarn };
 }
 
 function pathDistance(map) {
@@ -602,7 +633,8 @@ function growBranches(dt) {
   for (const b of S.branches) {
     const t = S.map[Math.floor(b.y) * W + Math.floor(b.x)];
     const mod = t === T.MOSS ? 1.3 : t === T.LITTER ? 1.1 : 1;
-    b.acc += P.grow * mod * dt * (S.rain > 0 ? 1.5 : 1) * (S.drought > 0 ? 0.7 : 1);
+    if (S.frost > 0 && !frostSafe(b.x, b.y)) continue; // 霜冻：停止生长
+    b.acc += P.grow * mod * dt * (S.rain > 0 ? 1.5 : 1) * (dryAt(b.x, b.y) ? 0.7 : 1) * S.cfg.sm.growMul;
     while (b.acc >= 0.5 && b.remain > 0) {
       b.acc -= 0.5;
       const nx = b.x + b.dx * 0.5, ny = b.y + b.dy * 0.5;
@@ -716,7 +748,7 @@ function absorbFood(dt) {
     // 细须够到的食物吸收得慢：直接接触 100%，细须 50%，每远 1 格再 -10%，最低 25%
     const an = S.nodes[f.anchor], gap = Math.hypot(an.x - f.x, an.y - f.y) - (f.r + 0.4);
     f.eff = gap <= 0 ? 1 : Math.max(0.25, 0.5 - 0.1 * Math.floor(gap));
-    const amt = Math.min(f.nut, P.absorb * f.eff * (S.drought > 0 ? 0.5 : 1) * f.rate * rot * dt * (f.type === 'corpse' ? P.corpseMul : 1));
+    const amt = Math.min(f.nut, P.absorb * f.eff * (dryAt(an.x, an.y) ? 0.5 : 1) * f.rate * rot * dt * (f.type === 'corpse' ? P.corpseMul : 1));
     f.nut -= amt;
     f.buf += amt;
     f.sparkT -= dt;
@@ -904,7 +936,7 @@ function hitMonster(m, dmg, chain) {
   if (P.el.dark) heal(dmg * 0.1 * P.el.dark);
   if (P.lifesteal) heal(dmg * P.lifesteal);
   if (P.el.ice) { m.slowT = 1.5 + 0.5 * P.el.ice; }
-  if (P.el.fire) { m.burnT = 3; m.burnDps = 2 * P.el.fire; }
+  if (P.el.fire) { m.burnT = 3; m.burnDps = 2 * P.el.fire * S.cfg.sm.fireMul; }
   if (P.el.poison) { m.poisonT = 3; m.poisonDps = Math.max(m.poisonDps || 0, 1.5 * P.el.poison * P.poisonMul); }
   if (chain && P.el.thunder) {
     let left = P.el.thunder;
@@ -1048,7 +1080,7 @@ function spawnMonster(type, at) {
   const key = mt.special || (mt.burn ? 'burner' : null);
   if (key) { G.seenSpecial = G.seenSpecial || {}; if (!G.seenSpecial[key]) { G.seenSpecial[key] = true; setTimeout(() => hooks.toast('新敌人 · ' + SPECIAL_TIP[key], 6), 2500); } }
   const core = S.core;
-  const hp = mt.hp * diff;
+  const hp = mt.hp * diff * S.cfg.sm.hpMul;
   const m = { type, x: 0, y: 0, hp, maxHp: hp, bite: mt.bite * (1 + (diff - 1) * 0.8), state: 'patrol', loop: null, li: 0, dir: R() < 0.5 ? 1 : -1,
     path: null, wait: 0, noticeT: R() * 0.5, anim: R() * 2, face: 1, stun: 0, target: null, biteT: 0, repath: 0 };
   // 词缀：第 3 关起部分怪物带疾行 / 厚甲 / 再生
@@ -1172,14 +1204,14 @@ function updateMonster(m, dt) {
   let spMul = m.affix === 'fast' ? 1.5 : 1;
   if (m.affix === 'regen') m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.04 * dt);
   if (P.coreSlow && Math.hypot(m.x - S.core.x, m.y - S.core.y) < 3) spMul *= 0.6;
-  if (m.slowT > 0) { m.slowT -= dt; spMul *= 0.55 - 0.1 * P.el.ice; }
+  if (m.slowT > 0) { m.slowT -= dt; spMul *= S.cfg.sm.iceMul === 1 ? 0.55 - 0.1 * P.el.ice : 1 - (0.45 + 0.1 * P.el.ice) * S.cfg.sm.iceMul; }
   if (m.rootT > 0) { m.rootT -= dt; spMul = 0; }
   if (P.mat && onMat(m.x, m.y)) {
     spMul *= 0.75;
     if (P.matDot) { damageMon(m, P.matDot * dt); if (m.dead) return; }
     if (mt.seeker) { const k = Math.floor(m.y) * W + Math.floor(m.x); S.mat[k] = Math.max(0, S.mat[k] - 0.5 * dt); }
   }
-  const sp = mt.speed * spMul;
+  const sp = mt.speed * spMul * S.cfg.sm.spdMul * (S.drought > 0 ? S.cfg.sm.droughtSpd : 1);
 
   // 火甲虫：走过的地方烧断菌丝
   if (mt.burn) { const n = nearestNode(m.x, m.y, 0.6); if (n && n.i !== 0) killNode(n, 'fire'); }
@@ -1408,7 +1440,7 @@ function updateHives(dt) {
     // 菌丝伤不了虫巢，只会惊动它派出护卫；虫巢只能靠攻击型地上菇打掉
     if (touch) {
       if (!h.touched) { h.touched = true; hooks.toast('菌丝碰到了虫巢！菌丝伤不了它，要靠孢子射手等地上菇来打', 4); }
-      if (!S.hidden) { h.guardT -= dt; if (h.guardT <= 0) { h.guardT = 12; for (let k = 0; k < 2 + Math.floor(i / 3); k++) spawnMonster(k % 3 === 2 && i >= 3 ? 'fslug' : 'fbeetle', h); } }
+      if (!S.hidden) { h.guardT -= dt; if (h.guardT <= 0) { h.guardT = 12; for (let k = 0; k < scaleCount(2 + Math.floor(i / 3), S.cfg.sm.countMul); k++) spawnMonster(k % 3 === 2 && i >= 3 ? 'fslug' : 'fbeetle', h); } }
     }
     if (!h.alive) continue;
     // 开局 1 分钟后，虫巢定时放出一小批虫子满地图找蘑菇（潜伏期里它们找不到，只会乱逛）
@@ -1421,6 +1453,7 @@ function updateHives(dt) {
           h.pulse = 1;
           let fb = 1 + Math.floor(i / 3), fs = i >= 3 ? 1 + Math.floor(i / 6) : 0;
           if (S.hidden) { fb = 1; fs = 0; }
+          fb = scaleCount(fb, S.cfg.sm.countMul); fs = scaleCount(fs, S.cfg.sm.countMul);
           const mark = m => { if (m) m.home = h; };
           for (let k = 0; k < fb; k++) mark(spawnMonster('fbeetle', h));
           for (let k = 0; k < fs; k++) mark(spawnMonster('fslug', h));
@@ -1466,6 +1499,7 @@ function updateEvents(dt) {
   }
   if (e && S.time >= e.t) { S.ei++; S.warned = false; runEvent(e); }
   if (S.drought > 0) { S.drought -= dt; if (S.drought <= 0) hooks.toast('干旱结束了'); }
+  updateFrost(dt);
   if (S.moleLeft > 0) { S.moleT -= dt; if (S.moleT <= 0) { S.moleT = 6; S.moleLeft--; startMole(); } }
   // 落雷：1 秒预警后沿菌丝连劈 5 段，麻痹附近地上菇
   for (const st of S.strikes) {
@@ -1515,6 +1549,19 @@ function updateEvents(dt) {
   S.moles = S.moles.filter(mo => mo.t > -0.6);
 }
 
+// 冬季霜冻：提前 10 秒提示，持续 20 秒
+function updateFrost(dt) {
+  const S = G.S, fr = S.cfg.frosts, sm = S.cfg.sm;
+  if (!fr) return;
+  const ft = fr[S.fi];
+  if (ft != null && !S.frostWarned && S.time >= ft - sm.frostWarn) {
+    S.frostWarned = true;
+    hooks.toast(Math.round(ft - S.time) + ' 秒后霜冻：离本体和地上菇 ' + sm.frostR + ' 格外的菌丝会停止生长（光菇 ' + sm.frostGlowR + ' 格）', 4); hooks.sfx('wave'); hooks.buzz(60);
+  }
+  if (ft != null && S.time >= ft) { S.fi++; S.frostWarned = false; S.frost = sm.frostDur; hooks.toast('霜冻！' + sm.frostDur + ' 秒内离地上菇太远的菌丝停止生长', 3); }
+  if (S.frost > 0) { S.frost -= dt; if (S.frost <= 0) { S.frost = 0; hooks.toast('霜冻过去了'); } }
+}
+
 function runEvent(e) {
   const S = G.S;
   if (e.type === 'wave') {
@@ -1523,7 +1570,7 @@ function runEvent(e) {
     hooks.toast(sp.length ? '噬菌虫潮来了！里面有会破坏菌丝的' + sp.join('、') : '噬菌虫潮来了！红色箭头是它们的方向', 4);
     hooks.sfx('wave');
   } else if (e.type === 'march') startMarch(e.n);
-  else if (e.type === 'drought') { S.drought = e.dur; hooks.toast('干旱！' + e.dur + ' 秒内吸收减半、菌丝长得慢', 4); }
+  else if (e.type === 'drought') { S.drought = e.dur; hooks.toast('干旱！' + e.dur + ' 秒内吸收减半、菌丝长得慢' + (S.wet ? '；离水 ' + S.cfg.sm.wetR + ' 格内不受影响' : ''), 4); }
   else if (e.type === 'mole') { S.moleLeft = e.n; S.moleT = 0; }
   else if (e.type === 'elite') { spawnMonster(e.kind); hooks.toast(MT[e.kind].name + '来了！打倒它就能获得一项特殊能力', 4); hooks.sfx('wave'); }
   else if (e.type === 'supply') dropSupply();
@@ -1560,7 +1607,7 @@ function startMarch(n) {
     else { sx = tx = Math.max(3, Math.min(W - 4, across + off)); sy = dir > 0 ? 3 : H - 4; ty = dir > 0 ? H - 4 : 3; }
     const path = findPath(S.map, sx, sy, tx, ty);
     if (!path) continue;
-    const hp = mt.hp * S.cfg.diff;
+    const hp = mt.hp * S.cfg.diff * S.cfg.sm.hpMul;
     S.monsters.push({ type: 'ant', x: sx + 0.5, y: sy + 0.5, hp, maxHp: hp, bite: mt.bite, state: 'march', path, march: true,
       loop: null, li: 0, dir: 1, wait: 0, noticeT: 9, anim: R() * 2, face: 1, stun: i * 0.35, target: null, biteT: 0, repath: 0 });
   }
@@ -1667,7 +1714,7 @@ export function update(dt) {
 
   heal(P.regen * dt);
   // 土壤：本体脚下直接吸收，不用运输
-  if (S.drought <= 0) {
+  if (!dryAt(S.core.x, S.core.y)) {
     heal(SOIL_HEAL * P.soilMul * (P.soilHeal || 1) * (S.soil + S.matCount * 0.02) * dt);
     gainExp(SOIL_EXP * P.soilMul * (S.soil + S.matCount * 0.03) / P.level * dt);
   }
@@ -1675,7 +1722,7 @@ export function update(dt) {
 
   updateEvents(dt);
   if (S.ping) { S.ping.t -= dt; if (S.ping.t <= 0) S.ping = null; }
-  if (S.rain > 0) { S.rain -= dt; if (S.rain <= 0) { S.rainT = 70 + R() * 50; hooks.toast('雨停了'); } }
+  if (S.rain > 0) { S.rain -= dt; if (S.rain <= 0) { S.rainT = S.cfg.sm.rainGap[0] + R() * (S.cfg.sm.rainGap[1] - S.cfg.sm.rainGap[0]); hooks.toast('雨停了'); } }
   else if (S.drought <= 0) { S.rainT -= dt; if (S.rainT <= 0) { S.rain = 22; hooks.toast('下雨了：菌丝长得更快，雨声也掩护了你', 3); } }
   if (P.fruit) { S.fruitT -= dt * (S.rain > 0 ? 2.5 : 1); if (S.fruitT <= 0) { S.fruitT = 30 / P.fruit * P.fruitMul; sproutFruit(); } }
   if (P.ring) { S.ringT -= dt; if (S.ringT <= 0) { S.ringT = 30; fairyRing(); } }
@@ -2043,8 +2090,29 @@ export function render(now) {
     if (r) for (const sh of S.shrooms) if (sh.alive && sh.type === G.plantType) { ctx.strokeStyle = 'rgba(251,191,36,0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(sh.x * 16, sh.y * 16, r * 16, 0, 6.28); ctx.stroke(); }
   }
 
+  // 夏季干旱：标出水边不受干旱影响的格子
+  if (S.drought > 0 && S.wet) {
+    ctx.fillStyle = 'rgba(103,232,249,0.13)'; ctx.beginPath();
+    const x0 = Math.max(0, Math.floor(v0.x)), x1 = Math.min(W - 1, Math.ceil(v1.x)), y0 = Math.max(0, Math.floor(v0.y)), y1 = Math.min(H - 1, Math.ceil(v1.y));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (S.wet[y * W + x] && S.map[y * W + x] !== T.WATER) ctx.rect(x * 16, y * 16, 16, 16);
+    ctx.fill();
+  }
+  // 冬季霜冻（含来之前的提示期）：画出本体和地上菇护住的范围
+  const fsi = S.cfg.frosts ? seasonInfo() : null;
+  if (fsi && S.phase === 'play' && (fsi.frost > 0 || (fsi.frostIn != null && fsi.frostIn <= fsi.frostWarn))) {
+    const sm = S.cfg.sm;
+    ctx.lineWidth = 1.2; ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = fsi.frost > 0 ? 'rgba(224,242,254,0.75)' : 'rgba(224,242,254,' + (0.35 + 0.3 * Math.sin(t * 6)) + ')';
+    ctx.beginPath();
+    const ring = (x, y, r) => { if (vis(x, y, r + 1)) { ctx.moveTo(x * 16 + r * 16, y * 16); ctx.arc(x * 16, y * 16, r * 16, 0, 6.283); } };
+    if (S.core) ring(S.core.x, S.core.y, sm.frostR);
+    for (const sh of S.shrooms) if (sh.alive && sh.type !== 'decoy') ring(sh.x, sh.y, sh.type === 'glow' ? sm.frostGlowR : sm.frostR);
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+
   // ---- 屏幕空间 ----
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawSeasonSky(S, t);
   if (S.drought > 0) { ctx.fillStyle = 'rgba(160,90,20,0.16)'; ctx.fillRect(0, 0, vw, vh); }
   if (S.hidden && S.phase === 'play') { ctx.fillStyle = 'rgba(30,10,60,0.12)'; ctx.fillRect(0, 0, vw, vh); }
   const edge = (x, y, col, tri) => {
@@ -2140,6 +2208,31 @@ export function render(now) {
   }
 }
 
+// 季节天气：秋天落叶、冬天下雪、霜冻时整屏泛白（流畅画质下粒子减半）
+function drawSeasonSky(S, t) {
+  const L = LOOK[S.cfg.season];
+  if (!L) return;
+  if (L.screen) { ctx.fillStyle = L.screen; ctx.fillRect(0, 0, vw, vh); }
+  const q = settings.hiRes ? 1 : 0.5;
+  if (L.leaves) {
+    const n = Math.round(L.leaves * q), cols = ['#ea580c', '#c2410c', '#f59e0b', '#b45309'];
+    for (let i = 0; i < n; i++) {
+      const sp = 28 + (i % 7) * 6, x = ((i * 131.7 + t * 18 + Math.sin(t * 0.9 + i) * 30) % (vw + 40)) - 20, y = ((i * 71.3 + t * sp) % (vh + 40)) - 20;
+      ctx.fillStyle = cols[i % 4]; ctx.save(); ctx.translate(x, y); ctx.rotate(t * (1 + (i % 3)) + i); ctx.fillRect(-3, -1.5, 6, 3); ctx.restore();
+    }
+  }
+  if (L.snow) {
+    const n = Math.round(L.snow * q * (S.frost > 0 ? 1.6 : 1));
+    ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const sp = 22 + (i % 5) * 9, r = 1 + (i % 3) * 0.6, x = ((i * 97.1 + Math.sin(t * 0.7 + i * 1.3) * 18) % (vw + 20)) - 10, y = ((i * 57.9 + t * sp) % (vh + 20)) - 10;
+      ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 6.283);
+    }
+    ctx.fill();
+  }
+  if (S.frost > 0 && L.frost) { const a = Math.min(1, S.frost / 1.5, (S.cfg.sm.frostDur - S.frost) / 1.5); const f = L.frost; ctx.fillStyle = `rgba(${f[0]},${f[1]},${f[2]},${f[3] * a})`; ctx.fillRect(0, 0, vw, vh); }
+}
+
 // ---------- 输入：拖菌丝 / 种菇 / 拖地图 / 双指缩放 ----------
 const pointers = new Map();
 let mode = null, pinch = null, downAt = null;
@@ -2228,3 +2321,5 @@ function zoomAt(z, sx, sy) {
 }
 
 export { STAGE_COUNT };
+// 调试和自动检查用（地址加 ?debug 时可从 window.__game 访问）
+export const __season = { dryAt, frostSafe };

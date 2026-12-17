@@ -1,5 +1,6 @@
 // 地图生成、寻路、地形绘制
 import { IMG } from './sprites.js';
+import { applySeason, LOOK } from './seasons.js';
 
 export const W = 72, H = 72;
 export const T = { GRASS: 0, MOSS: 1, PATH: 2, ROCK: 3, WATER: 4, TREE: 5, LITTER: 6 };
@@ -67,14 +68,14 @@ export function stageConfig(i) {
   ev.push({ t: Math.round(dur * 0.55), type: 'supply' });
   if (hard) { ev.push({ t: Math.round(grace + 40), type: 'mole', n: cap(3 + Math.floor((n - 11) / 2), 8) }); ev.push({ t: Math.round(dur * 0.8), type: 'mole', n: cap(4 + Math.floor((n - 11) / 2), 9) }); }
   ev.sort((a, c) => a.t - c.t);
-  return {
+  return applySeason({
     ...b, n, name: b.name + ' · 第 ' + n + ' 关', biome: b.name, dur, grace, diff, boss, hard, final: n === STAGE_COUNT,
     hives: cap(1 + Math.floor(i / 3), 6), hiveHp: 260 * diff, hiveEvery: Math.max(18, 34 - i),
     specials: ['火甲虫', '雷角甲', '腐蚀史莱姆', '刃螳螂'].slice(0, hard ? Math.min(4, n - 10) : 0),
     events: ev,
     spawn: { ant0: 3 + Math.min(4, Math.floor(i / 2)), beetle0: cap(1 + Math.floor(i / 3), 5), slug0: i >= 5 ? 1 : 0,
       antEvery: Math.max(25, 45 - i * 2), antMax: cap(8 + i, 18), beetleEvery: Math.max(40, 80 - i * 3), beetleMax: cap(3 + Math.floor(i / 2), 9), slugEvery: i >= 4 ? Math.max(60, 120 - i * 4) : 0, slugMax: cap(1 + Math.floor(i / 4), 5) },
-  };
+  }, i);
 }
 
 export function generate(seed, stage, nSites) {
@@ -235,7 +236,7 @@ export function findPath(map, sx, sy, tx, ty) {
 
 // 地形贴图：画布按每格 32 像素绘制（2 倍精度），渲染时缩放到每格 16 世界像素
 // biome：edge 森林边缘（明亮翠绿）、rot 腐木林（褐色、倒木遍地）、deep 森林深处（幽暗、发光菌和水晶）
-export function paintTerrain(map, seed, loops, biome = 'edge') {
+export function paintTerrain(map, seed, loops, biome = 'edge', season = null) {
   const R = rng(seed ^ 0x51ed);
   const K = 32;
   const c = document.createElement('canvas');
@@ -405,5 +406,38 @@ export function paintTerrain(map, seed, loops, biome = 'edge') {
       g.fillStyle = gr; g.fillRect(x - 22, y - 22, 44, 44);
     }
   }
+  if (season) paintSeason(g, map, season, c.width, c.height, K, R);
   return c;
+}
+
+// 季节换色：整张地图罩一层季节色，冬天再在空地上撒几片积雪（只影响画面）
+function paintSeason(g, map, season, cw, ch, K, R) {
+  const L = LOOK[season];
+  if (!L) return;
+  g.fillStyle = L.tint;
+  g.fillRect(0, 0, cw, ch);
+  if (season === 'winter') {
+    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+      const t = map[y * W + x];
+      if (t === T.WATER) { if (R() < 0.6) { g.fillStyle = 'rgba(225,240,255,0.35)'; g.fillRect(x * K + 2, y * K + 2, K - 4, K - 4); } continue; }
+      if (blocked(t) || R() > 0.22) continue;
+      g.fillStyle = 'rgba(248,252,255,0.55)';
+      g.beginPath(); g.ellipse(x * K + K / 2 + (R() - 0.5) * 14, y * K + K / 2 + (R() - 0.5) * 14, 6 + R() * 8, 3 + R() * 4, 0, 0, Math.PI * 2); g.fill();
+    }
+  } else if (season === 'autumn') {
+    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+      const t = map[y * W + x];
+      if (blocked(t) || R() > 0.3) continue;
+      for (let k = 0; k < 3; k++) { g.fillStyle = ['#c2410c', '#ea580c', '#b45309', '#d97706'][Math.floor(R() * 4)]; g.fillRect(x * K + R() * (K - 4), y * K + R() * (K - 4), 4, 3); }
+    }
+  } else if (season === 'spring') {
+    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+      const t = map[y * W + x];
+      if ((t !== T.GRASS && t !== T.MOSS) || R() > 0.04) continue;
+      const px = x * K + 4 + R() * (K - 8), py = y * K + 4 + R() * (K - 8);
+      g.fillStyle = ['#f9a8d4', '#fde68a', '#ffffff'][Math.floor(R() * 3)];
+      g.fillRect(px - 2, py, 2, 2); g.fillRect(px + 2, py, 2, 2); g.fillRect(px, py - 2, 2, 2); g.fillRect(px, py + 2, 2, 2);
+      g.fillStyle = '#fbbf24'; g.fillRect(px, py, 2, 2);
+    }
+  }
 }
