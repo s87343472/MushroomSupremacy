@@ -77,7 +77,7 @@ function texts(id, rules) {
     help: `食物多 ${pct(r.foodMul)}（刷得也快），落叶地多 ${pct(r.litterMul)}，地上的虫尸、兽骨更常见。虫潮数量多 ${pct(r.waveMul)}，虫潮里每只虫子血量 ${more(r.waveHpMul)}（Boss、精英和平时的怪物不变）。`,
   };
   return {
-    tip: `冬：食物少 ${pct(r.foodMul)}、菌丝慢 ${pct(r.growMul)}；怪物少 ${pct(r.countMul)}，但血量 ${more(r.hpMul)}、慢 ${pct(r.spdMul)}。每 ${r.frostEvery} 秒霜冻 ${r.frostDur} 秒，离地上菇 ${r.frostR} 格外的菌丝停长（光菇 ${r.frostGlowR} 格）。冰霜减速${half(r.iceMul)}，灼烧伤害 ${more(r.fireMul)}。`,
+    tip: `冬：食物少 ${pct(r.foodMul)}、菌丝慢 ${pct(r.growMul)}；怪物少 ${pct(r.countMul)}${r.hpMul === 1 ? '' : '，但血量 ' + more(r.hpMul)}、慢 ${pct(r.spdMul)}。每 ${r.frostEvery} 秒霜冻 ${r.frostDur} 秒，离地上菇 ${r.frostR} 格外的菌丝停长（光菇 ${r.frostGlowR} 格）。冰霜减速${half(r.iceMul)}，灼烧伤害 ${more(r.fireMul)}。`,
     help: `食物少 ${pct(r.foodMul)}（刷得也慢），菌丝长得慢 ${pct(r.growMul)}。怪物数量少 ${pct(r.countMul)}，血量 ${more(r.hpMul)}，移动慢 ${pct(r.spdMul)}。每 ${r.frostEvery} 秒来一次霜冻，持续 ${r.frostDur} 秒（来之前 ${r.frostWarn} 秒提示）：离本体和地上菇超过 ${r.frostR} 格的菌丝停止生长，光菇周围 ${r.frostGlowR} 格不受影响。冰霜孢子等减速效果${half(r.iceMul)}，灼烧孢子伤害 ${more(r.fireMul)}。`,
   };
 }
@@ -177,10 +177,10 @@ export const LATE = {
   graceHive: false,         // 潜伏期里虫巢不放虫（原来每次放 1 只，攒到潜伏期结束一起冲过来，第 15 关起常常一下顶到 120 只）
   specialFrom: 25, specialAdd: 1, // 第 25 关起每波的火甲虫、雷角甲、腐蚀史莱姆、刃螳螂各 +1
   eliteFrom: 25, eliteAt: 0.45,   // 第 25 关起非 Boss 关多一只精英（在关卡时长 45% 处）
-  winterHpMul: 1.1, winterFoodMul: 0.75, // 第 15 关起冬季：怪物血量 +10%（原 +25%）、食物少 25%（原 40%）
+  winterHpMul: 1.0, winterFoodMul: 0.85, // 第 15 关起冬季：怪物血量不加（原 +25%）、食物少 15%（原 40%）
   bossFrom: 30, bossHpMul: 0.85,         // 第 30 关起 Boss 血量 ×0.85
 };
-LATE.help = `第 ${LATE.from} 关起，怪物强度每关只加 ${LATE.slope}（原来 0.13~0.15），潜伏期里虫巢不再攒虫；冬季怪物血量 +${Math.round((LATE.winterHpMul - 1) * 100)}%、食物少 ${Math.round((1 - LATE.winterFoodMul) * 100)}%（前面的冬季是 +25%、少 40%）。第 ${LATE.specialFrom} 关起每波多一些会破坏菌丝的特殊怪，非 Boss 关多一只精英；第 ${LATE.bossFrom} 关起 Boss 血量 ×${LATE.bossHpMul}。`;
+LATE.help = `第 ${LATE.from} 关起，怪物强度每关只加 ${LATE.slope}（原来 0.13~0.15），潜伏期里虫巢不再攒虫；冬季怪物血量${LATE.winterHpMul === 1 ? '不再加成' : ' +' + Math.round((LATE.winterHpMul - 1) * 100) + '%'}、食物少 ${Math.round((1 - LATE.winterFoodMul) * 100)}%（前面的冬季是 +25%、少 40%）。第 ${LATE.specialFrom} 关起每波多一些会破坏菌丝的特殊怪，非 Boss 关多一只精英；第 ${LATE.bossFrom} 关起 Boss 血量 ×${LATE.bossHpMul}。`;
 export function lateDiff(i) { return +(LATE.diff0 + (i - 13) * LATE.slope).toFixed(4); }
 
 // 第 i 关的极端天气：返回 { x, years }，没有就返回 null
