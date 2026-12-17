@@ -19,12 +19,52 @@ const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle('hide', !on);
 
 game.setupCanvas($('game'));
-$('startBtn').disabled = true;
-$('startBtn').textContent = '加载中…';
-loadAssets(f => { $('startBtn').textContent = `加载中 ${Math.round(f * 100)}%`; }).then(() => {
-  $('startBtn').disabled = false;
-  $('startBtn').textContent = '开始';
-}).catch(e => { $('startBtn').textContent = '加载失败，请刷新'; console.error(e); });
+
+// ---------- 图片加载：没加载完不能进关（开始、继续、再来一局都要等） ----------
+// state：loading 加载中 / slow 太久没加载完 / failed 有图加载失败 / ready 可以开局
+const load = { state: 'loading', pct: 0, token: 0, timer: 0 };
+const SLOW_MS = 20000;
+const assetsReady = () => load.state === 'ready';
+function loadLabel() {
+  if (load.state === 'failed') return '加载失败，点这里重试';
+  if (load.state === 'slow') return `加载较慢 ${load.pct}%，点这里重试`;
+  return load.pct > 0 ? `加载中 ${load.pct}%` : '加载中…';
+}
+function refreshEntryButtons() {
+  const ready = assetsReady();
+  // 失败或太慢时“开始”变成重试按钮，可以点
+  $('startBtn').disabled = !ready && load.state === 'loading';
+  $('startBtn').textContent = ready ? '开始' : loadLabel();
+  const cont = $('contBtn');
+  cont.disabled = !ready;
+  const r = game.savedRun();
+  if (r) cont.textContent = ready ? `继续（第 ${r.stage + 1} 关）` : load.state === 'failed' ? '继续（加载失败）' : '继续（加载中…）';
+  $('againBtn').disabled = !ready;
+}
+function startLoad() {
+  const my = ++load.token;
+  load.state = 'loading';
+  clearTimeout(load.timer);
+  load.timer = setTimeout(() => { if (my === load.token && load.state === 'loading') { load.state = 'slow'; refreshEntryButtons(); } }, SLOW_MS);
+  refreshEntryButtons();
+  loadAssets(f => {
+    if (my !== load.token && load.state === 'ready') return;
+    load.pct = Math.max(load.pct, Math.round(f * 100));
+    if (load.state !== 'ready') refreshEntryButtons();
+  }).then(() => {
+    if (load.state === 'ready') return;
+    load.state = 'ready';
+    clearTimeout(load.timer);
+    refreshEntryButtons();
+  }).catch(e => {
+    console.warn(e);
+    if (my !== load.token || load.state === 'ready') return;
+    load.state = 'failed';
+    clearTimeout(load.timer);
+    refreshEntryButtons();
+  });
+}
+startLoad();
 
 // ---------- 设置（存本地） ----------
 const SKEY = 'mushroom_settings';
@@ -120,7 +160,7 @@ function refreshTitle() {
   $('titleSpores').textContent = meta.spores;
   const r = game.savedRun();
   show('contBtn', !!r);
-  if (r) $('contBtn').textContent = `继续（第 ${r.stage + 1} 关）`;
+  refreshEntryButtons();
 }
 refreshTitle();
 
@@ -210,8 +250,9 @@ function renderTalents() {
 }
 
 // ---------- 开局与选点 ----------
-$('startBtn').onclick = openStrains;
+$('startBtn').onclick = () => { if (assetsReady()) openStrains(); else if (load.state !== 'loading') startLoad(); };
 $('contBtn').onclick = () => {
+  if (!assetsReady()) return;
   playMusic();
   clearScreens();
   if (game.continueRun()) enterSitePhase();
@@ -219,6 +260,7 @@ $('contBtn').onclick = () => {
 $('againBtn').onclick = openStrains;
 
 function openStrains() {
+  if (!assetsReady()) return;
   renderStrains();
   openOverlay('strains');
 }
@@ -240,6 +282,7 @@ function renderStrains() {
 $('homeBtn').onclick = () => { clearScreens(); show('title'); refreshTitle(); };
 
 function startRun(strainId) {
+  if (!assetsReady()) return;
   playMusic();
   let seen = false;
   try { seen = localStorage.getItem('mushroom_seen_help') === '1'; localStorage.setItem('mushroom_seen_help', '1'); } catch (e) { /* 忽略 */ }
