@@ -1,5 +1,5 @@
 // 升级预览：把升级套在一份属性副本上，逐项比较，告诉玩家"现在多少 → 选了多少"
-import { TT, ACTIVES } from './game.js';
+import { TT, ACTIVES, rangeOf, towerHp, tauntOf } from './game.js';
 
 const n1 = v => { const r = Math.round(v * 10) / 10; return String(r); };
 const pct = base => v => Math.round(v / base * 100) + '%';
@@ -33,12 +33,12 @@ const FIELDS = [
 function towerLine(k, P) {
   const tt = TT[k], dm = P.dmgMul || 1;
   switch (k) {
-    case 'shooter': return `作用：每 ${tt.cd} 秒射一发，伤害 ${n1(tt.dmg * dm)} · 射程 ${n1(tt.range + P.rangeAdd)} 格`;
-    case 'fog': return `作用：每 ${tt.cd} 秒放一次毒雾，${n1(tt.range + P.rangeAdd * 0.5)} 格内的敌人每秒掉 ${n1(tt.dps * dm * (P.poisonMul || 1) * (1 + 0.5 * (P.el.poison || 0)))} 血`;
-    case 'halluc': return `作用：每 ${tt.cd} 秒让 ${n1(tt.range + P.rangeAdd * 0.5)} 格内 1 个敌人乱走 3 秒`;
-    case 'bind': return `作用：缠住 ${n1(tt.range)} 格内 1 个敌人，每秒吸 ${n1(tt.dps * dm * (P.bindMul || 1))} 血`;
-    case 'glow': return `作用：生命 ${Math.floor(tt.hp * P.towerHpMul)}，受伤减 30%，把 ${tt.taunt} 格内的敌人引过来`;
-    case 'trap': return `作用：敌人踩上就炸，伤害 ${n1(tt.dmg * dm)}，${tt.rearm} 秒后重新埋好`;
+    case 'shooter': return `作用：每 ${tt.cd} 秒射一发，伤害 ${n1(tt.dmg * dm * (P.shotMul || 1))} · 射程 ${n1(rangeOf('shooter', P, 1))} 格`;
+    case 'fog': return `作用：每 ${tt.cd} 秒放一次毒雾，${n1(rangeOf('fog', P, 1))} 格内的敌人每秒掉 ${n1(tt.dps * dm * (P.poisonMul || 1) * (1 + 0.5 * (P.el.poison || 0)) * (P.spdMul || 1))} 血`;
+    case 'halluc': return `作用：每 ${n1(tt.cd * (P.hazeCd || 1))} 秒让 ${n1(rangeOf('halluc', P, 1))} 格内 1 个敌人乱走 3 秒`;
+    case 'bind': return `作用：缠住 ${n1(rangeOf('bind', P, 1))} 格内 ${1 + (P.gripLv || 0)} 个敌人，每秒吸 ${n1(tt.dps * dm * (P.bindMul || 1) * (P.spdMul || 1))} 血`;
+    case 'glow': return `作用：生命 ${Math.floor(towerHp('glow', P, 1))}，受伤减 30%，把 ${n1(tauntOf('glow', P, 1))} 格内的敌人引过来`;
+    case 'trap': return `作用：敌人踩上就炸，伤害 ${n1(tt.dmg * dm * (P.trapMul || 1))}，${n1(tt.rearm * (P.trapCd || 1))} 秒后重新埋好`;
   }
   return null;
 }

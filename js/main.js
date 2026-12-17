@@ -2,7 +2,7 @@
 import { loadAssets, IMG } from './sprites.js';
 import { STAGE_COUNT, stageConfig } from './world.js';
 import * as toy from './toy.js';
-import { metaHooks, adoptMeta, meta, saveMeta, TALENTS, BRANCHES, tierReq, talentCost, rank, buyTalent, branchSpent, tierOpen, resetMeta } from './meta.js';
+import { metaHooks, adoptMeta, takeNotice, meta, saveMeta, TALENTS, BRANCHES, tierReq, talentCost, rank, buyTalent, branchSpent, tierOpen, resetMeta } from './meta.js';
 import { VERSION, CHANGELOG } from './version.js';
 import { sfx, buzz, sfxState } from './sfx.js';
 import * as game from './game.js';
@@ -203,11 +203,15 @@ function renderAbout() {
   $('about').scrollTop = 0;
 }
 
-if (meta.refunded) {
-  setTimeout(() => game.hooks.toast(`天赋树已重做，旧天赋退还了 ${meta.refunded} 孢子`, 5), 600);
-  delete meta.refunded;
-  saveMeta();
+// 天赋树改版（存档 2 → 3）：退还的孢子提示一次
+function showMetaNotice() {
+  const n = takeNotice();
+  if (!n) return;
+  $('metaNoticeText').textContent = `旧天赋已经退还 ${n.refund} 孢子${n.bonus > 0 ? `，另外补偿 ${n.bonus} 孢子（退还数的 10%）` : ''}。现在共有 ${meta.spores} 孢子，可以按新的天赋树重新加点。`;
+  openOverlay('metaNotice');
 }
+$('metaNoticeGo').onclick = () => { show('metaNotice', false); renderTalents(); openOverlay('talents'); };
+showMetaNotice();
 $('helpBtn2').onclick = () => openOverlay('help');
 $('talentBtn').onclick = () => { renderTalents(); openOverlay('talents'); };
 $('endTalentBtn').onclick = () => { renderTalents(); openOverlay('talents'); };
@@ -554,8 +558,11 @@ metaHooks.onSave = str => { clearTimeout(cloudTimer); cloudTimer = setTimeout(()
   toy.watchSafeArea();
   $('privacyText').textContent = '在 B站里玩时，孢子和天赋会存到你的 B站账号下（只有本游戏能读），换手机也不会丢；局内进度仍保存在当前设备。排行榜只显示你的 B站昵称和头像。';
   const s = await toy.cloudLoad('meta');
-  if (s) { try { if (adoptMeta(JSON.parse(s))) { refreshTitle(); game.hooks.toast('已同步你在 B站账号里的孢子和天赋', 3); } } catch (e) { /* 坏数据忽略 */ } }
-  else if ((meta.seq || 0) > 0) toy.cloudSave('meta', JSON.stringify(meta)); // 云端还没有：把本地进度传上去
+  let cloud = null;
+  if (s) { try { cloud = JSON.parse(s); } catch (e) { /* 坏数据忽略 */ } }
+  if (cloud && adoptMeta(cloud)) { refreshTitle(); game.hooks.toast('已同步你在 B站账号里的孢子和天赋', 3); showMetaNotice(); }
+  // 云端还没有、或者本地更新（比如本地刚做完天赋改版转换）：把本地进度传上去
+  else if ((meta.seq || 0) > 0 && (!cloud || (cloud.seq || 0) < meta.seq)) toy.cloudSave('meta', JSON.stringify(meta));
   const rk = await toy.can('getRankList');
   show('rankBtn', rk); show('endRankBtn', rk);
   show('shareBtn', await toy.can('share'));

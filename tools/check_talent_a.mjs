@@ -92,10 +92,10 @@ step('A6', () => {
   const P = newGame('hide').P;
   const only = o => { for (const k of ['fog', 'bind', 'halluc', 'trap', 'shooter']) delete P.towers[k]; P.coreGun = 0; P.coreStorm = 0; Object.assign(P.towers, o.towers || {}); P.coreGun = o.gun || 0; P.coreStorm = o.storm || 0; };
   only({ towers: { fog: true } });
-  const fogOk = !reqOk('e_ice', P) && !reqOk('e_fire', P) && !reqOk('e_dark', P) && !reqOk('e_light', P) && !reqOk('tw_speed', P)
+  const fogOk = !reqOk('e_ice', P) && !reqOk('e_fire', P) && !reqOk('e_dark', P) && !reqOk('e_light', P) && reqOk('tw_speed', P) // 0.16.0 起攻速对毒雾有效
     && reqOk('e_poison', P) && reqOk('tw_dmg', P) && reqOk('tw_range', P);
   only({ towers: { bind: true } });
-  const bindOk = !reqOk('e_fire', P) && !reqOk('tw_speed', P) && !reqOk('tw_range', P) && reqOk('tw_dmg', P);
+  const bindOk = !reqOk('e_fire', P) && reqOk('tw_speed', P) && !reqOk('tw_range', P) && reqOk('tw_dmg', P);
   only({ towers: { halluc: true } });
   const hallucOk = !reqOk('tw_dmg', P) && !reqOk('e_fire', P) && reqOk('tw_speed', P) && reqOk('tw_range', P);
   only({ towers: { trap: true } });
