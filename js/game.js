@@ -4,7 +4,7 @@
 import { W, H, T, STAGE_COUNT, stageConfig, blocked, inMap, generate, findPath, paintTerrain, rng } from './world.js';
 import { IMG, ANIM, tintCap } from './sprites.js';
 import { rank } from './meta.js';
-import { SEASONS, LOOK, scaleCount, VARIANTS, rampPixel } from './seasons.js';
+import { SEASONS, LOOK, scaleCount, VARIANTS, rampPixel, EXTREME } from './seasons.js';
 
 export const hooks = { toast() {}, levelUp() {}, evolve() {}, stageClear() {}, end() {}, site() {}, sfx() {}, buzz() {}, select() {} };
 export const settings = { hiRes: true };
@@ -332,7 +332,7 @@ export function startStage(i) {
     strikes: [], acid: new Float32Array(W * H), acidTiles: new Set(), ei: 0, phaseI: -1, warned: false, drought: 0, moleLeft: 0, moleT: 0, moles: [], ping: null,
     cd: { hide: 0, fake: 0, decoy: 0, heal: 0 }, hideT: 0, fakeT: 0, healT: 0,
     lureT: 8, fruitT: 25, ringT: 30, rainT: cfg.sm.rainFirst[0] + Math.random() * (cfg.sm.rainFirst[1] - cfg.sm.rainFirst[0]), rain: 0, scleroUsed: false, deliverT: 0,
-    frost: 0, fi: 0, frostWarned: false, fires: [], thiefT: cfg.thief ? cfg.thief.first : 0, wet: cfg.sm.wetR ? wetMap(w.map, cfg.sm.wetR) : null,
+    frost: 0, fi: 0, frostWarned: false, fires: [], blizzard: 0, snap: null, thiefT: cfg.thief ? cfg.thief.first : 0, wet: cfg.sm.wetR ? wetMap(w.map, cfg.sm.wetR) : null,
   };
   G.S = S;
   G.plantType = null;
@@ -385,7 +385,8 @@ export function seasonInfo() {
   if (!S) return null;
   const se = SEASONS[S.cfg.season], f = S.cfg.frosts && S.cfg.frosts[S.fi];
   return { id: se.id, name: se.name, title: se.title, color: se.color, ink: se.ink, rules: S.cfg.n > 1, tip: se.tip + (S.cfg.n >= S.cfg.sm.fireFrom && se.tipHard ? se.tipHard : ''),
-    frost: S.frost, frostIn: f != null ? f - S.time : null, frostWarn: S.cfg.sm.frostWarn };
+    frost: S.frost, frostIn: S.snap ? S.snap.at - S.time : f != null ? f - S.time : null, frostWarn: S.cfg.sm.frostWarn,
+    blizzard: S.blizzard, heat: S.drought > 0 && S.heat > 0 ? S.drought : 0, extreme: S.cfg.extreme ? EXTREME[se.id] : null };
 }
 
 function pathDistance(map) {
@@ -680,9 +681,10 @@ function computeLight() {
       if ((tx + 0.5 - x) ** 2 + (ty + 0.5 - y) ** 2 <= r * r) { S.lit[k] = 1; if (!S.explored[k]) { S.explored[k] = 1; newTiles++; } }
     }
   };
-  for (const n of S.nodes) if (live(n)) mark(n.x, n.y, n.i === 0 ? P.sight + 1.5 : P.sight);
-  for (const s of S.shrooms) if (s.alive) mark(s.x, s.y, (s.type === 'glow' ? 4 + P.el.light : P.sight + 0.5 + P.el.light) + (s.type === 'receiver' ? (s.lv - 1) * 1.5 : 0));
-  if (P.evo.includes('giant')) mark(S.core.x, S.core.y, P.sight + 1.5);
+  const sg = P.sight + (S.blizzard > 0 ? EXTREME.winter.sight : 0), bz = S.blizzard > 0 ? EXTREME.winter.sight : 0; // 暴风雪：视野变小
+  for (const n of S.nodes) if (live(n)) mark(n.x, n.y, Math.max(1, n.i === 0 ? sg + 1.5 : sg));
+  for (const s of S.shrooms) if (s.alive) mark(s.x, s.y, Math.max(1, (s.type === 'glow' ? 4 + P.el.light + bz : sg + 0.5 + P.el.light) + (s.type === 'receiver' ? (s.lv - 1) * 1.5 : 0)));
+  if (P.evo.includes('giant')) mark(S.core.x, S.core.y, Math.max(1, sg + 1.5));
   for (const f of S.foods) if (S.lit[Math.floor(f.y) * W + Math.floor(f.x)]) f.seen = true;
   if (newTiles && S.phase === 'play') gainExp(newTiles * 0.05);
   if (P.myco) {
@@ -1333,7 +1335,7 @@ function updateMonster(m, dt) {
     if (P.matDot) { damageMon(m, P.matDot * dt); if (m.dead) return; }
     if (mt.seeker) { const k = Math.floor(m.y) * W + Math.floor(m.x); S.mat[k] = Math.max(0, S.mat[k] - 0.5 * dt); }
   }
-  const sp = mt.speed * spMul * S.cfg.sm.spdMul * (S.drought > 0 ? S.cfg.sm.droughtSpd : 1);
+  const sp = mt.speed * spMul * S.cfg.sm.spdMul * (S.drought > 0 ? S.cfg.sm.droughtSpd : 1) * (S.blizzard > 0 ? EXTREME.winter.spdMul : 1);
 
   // 火甲虫：走过的地方烧断菌丝
   if (mt.burn) { const n = nearestNode(m.x, m.y, 0.6); if (n && n.i !== 0) killNode(n, 'fire'); }
@@ -1381,6 +1383,7 @@ function updateMonster(m, dt) {
   // 致幻：乱走，不攻击
   if (m.confT > 0) { m.confT -= dt; m.path = null; m.wait = 0; m.dash = null; wander(m, sp, dt); return; }
   if (m.v === 'thief') { updateThief(m, sp, dt); return; }
+  if (m.plague && updatePlague(m, sp, dt)) return;
 
   if (mt.boss) {
     m.skillT = (m.skillT ?? 6) - dt;
@@ -1567,7 +1570,7 @@ function updateHives(dt) {
     }
     if (!h.alive) continue;
     // 开局 1 分钟后，虫巢定时放出一小批虫子满地图找蘑菇（潜伏期里它们找不到，只会乱逛）
-    if (S.time >= 60) {
+    if (S.time >= 60 && !(S.cfg.graceHive === false && S.time < S.grace)) { // 第 15 关起潜伏期里不放虫
       h.spawnT -= dt;
       if (h.spawnT <= 0) {
         h.spawnT = S.cfg.hiveEvery;
@@ -1601,13 +1604,13 @@ export function phaseOf(S) {
   return S.time < S.cfg.dur * 0.85 ? 2 : 3;
 }
 
-const EVENT_NAME = { wave: '噬菌虫潮', march: '小鬼行军', drought: '干旱', mole: '地下怪物', supply: '大树倒下', boss: 'Boss 来袭' };
+const EVENT_NAME = { wave: '噬菌虫潮', march: '小鬼行军', drought: '干旱', mole: '地下怪物', supply: '大树倒下', boss: 'Boss 来袭', plague: '虫灾' };
 export function nextEvent() {
   const S = G && G.S;
   if (!S) return null;
   const e = S.cfg.events[S.ei];
   if (!e) return null;
-  return { name: e.type === 'elite' ? MT[e.kind].name + '来袭' : EVENT_NAME[e.type], in: e.t - S.time };
+  return { name: e.type === 'elite' ? MT[e.kind].name + '来袭' : e.x === 'heatwave' ? '热浪' : EVENT_NAME[e.type], in: e.t - S.time };
 }
 
 function updateEvents(dt) {
@@ -1615,13 +1618,19 @@ function updateEvents(dt) {
   const ph = phaseOf(S);
   if (ph !== S.phaseI) { S.phaseI = ph; hooks.toast('第 ' + (ph + 1) + ' 阶段 · ' + PHASES[ph].tip, 4); if (ph > 0) hooks.sfx('level'); }
   const e = ev[S.ei];
-  if (e && !S.warned && S.time >= e.t - 6 && e.type !== 'supply') {
+  if (e && !S.warned && S.time >= e.t - 6 && e.type !== 'supply' && !e.x) {
     S.warned = true;
     const warn = { wave: '远处传来窸窣声……一群噬菌虫正循着气味爬来', march: '远处传来整齐的脚步声，小鬼们要行军穿过森林', drought: '空气越来越干，干旱要来了', mole: '地面在颤动……地下有东西在拱土，它会破坏菌丝', elite: '有个大家伙闻到了你的味道', boss: '整片森林都在震动……' }[e.type];
     if (warn) { hooks.toast(warn, 4); hooks.sfx('wave'); hooks.buzz(100); }
   }
+  // 极端天气：提前 10 秒单独提示（不占普通事件的 6 秒提示）
+  for (const x of ev) if (x.x && !x.xWarned && S.time >= x.t - EXTREME.warn && S.time < x.t) {
+    x.xWarned = true;
+    hooks.toast(x.x === 'heatwave' ? Math.round(x.t - S.time) + ' 秒后热浪：干旱 ' + x.dur + ' 秒，还有一群火甲虫' : Math.round(x.t - S.time) + ' 秒后虫灾：一群蕈甲会冲着地上的食物来', 5);
+    hooks.sfx('wave'); hooks.buzz(100);
+  }
   if (e && S.time >= e.t) { S.ei++; S.warned = false; runEvent(e); }
-  if (S.drought > 0) { S.drought -= dt; if (S.drought <= 0) hooks.toast('干旱结束了'); }
+  if (S.drought > 0) { S.drought -= dt; if (S.drought <= 0) { S.heat = 0; hooks.toast('干旱结束了'); } }
   updateFrost(dt);
   if (S.moleLeft > 0) { S.moleT -= dt; if (S.moleT <= 0) { S.moleT = 6; S.moleLeft--; startMole(); } }
   // 落雷：1 秒预警后沿菌丝连劈 5 段，麻痹附近地上菇
@@ -1672,17 +1681,45 @@ function updateEvents(dt) {
   S.moles = S.moles.filter(mo => mo.t > -0.6);
 }
 
-// 冬季霜冻：提前 10 秒提示，持续 20 秒
+// 冬季霜冻：提前 10 秒提示，持续 20 秒；第 17 关起第 2 次霜冻变成暴风雪；春天的倒春寒也走这里
 function updateFrost(dt) {
-  const S = G.S, fr = S.cfg.frosts, sm = S.cfg.sm;
-  if (!fr) return;
-  const ft = fr[S.fi];
-  if (ft != null && !S.frostWarned && S.time >= ft - sm.frostWarn) {
-    S.frostWarned = true;
-    hooks.toast(Math.round(ft - S.time) + ' 秒后霜冻：离本体和地上菇 ' + sm.frostR + ' 格外的菌丝会停止生长（光菇 ' + sm.frostGlowR + ' 格）', 4); hooks.sfx('wave'); hooks.buzz(60);
+  const S = G.S, fr = S.cfg.frosts, sm = S.cfg.sm, BZ = EXTREME.winter;
+  if (fr) {
+    const ft = fr[S.fi], bz = S.fi === S.cfg.blizzard;
+    if (ft != null && !S.frostWarned && S.time >= ft - sm.frostWarn) {
+      S.frostWarned = true;
+      if (bz) hooks.toast(Math.round(ft - S.time) + ' 秒后暴风雪：霜冻 ' + sm.frostDur * BZ.frostMul + ' 秒，视野 ' + BZ.sight + ' 格，怪物也变慢', 5);
+      else hooks.toast(Math.round(ft - S.time) + ' 秒后霜冻：离本体和地上菇 ' + sm.frostR + ' 格外的菌丝会停止生长（光菇 ' + sm.frostGlowR + ' 格）', 4);
+      hooks.sfx('wave'); hooks.buzz(60);
+    }
+    if (ft != null && S.time >= ft) {
+      S.fi++; S.frostWarned = false;
+      if (bz) { S.frost = S.blizzard = sm.frostDur * BZ.frostMul; S.lightDirty = true; hooks.toast('暴风雪！' + S.frost + ' 秒内看不远、菌丝停长，怪物也慢下来', 4); }
+      else { S.frost = sm.frostDur; hooks.toast('霜冻！' + sm.frostDur + ' 秒内离地上菇太远的菌丝停止生长', 3); }
+    }
   }
-  if (ft != null && S.time >= ft) { S.fi++; S.frostWarned = false; S.frost = sm.frostDur; hooks.toast('霜冻！' + sm.frostDur + ' 秒内离地上菇太远的菌丝停止生长', 3); }
+  if (S.snap && S.time >= S.snap.at) { S.frost = Math.max(S.frost, S.snap.dur); S.snap = null; hooks.toast('倒春寒！' + EXTREME.spring.frostDur + ' 秒内离地上菇太远的菌丝停止生长', 3); }
+  if (S.blizzard > 0) { S.blizzard -= dt; if (S.blizzard <= 0) { S.blizzard = 0; S.lightDirty = true; } }
   if (S.frost > 0) { S.frost -= dt; if (S.frost <= 0) { S.frost = 0; hooks.toast('霜冻过去了'); } }
+}
+// 秋·虫灾：这群蕈甲先去吃地上的食物，吃完再找蘑菇
+function updatePlague(m, sp, dt) {
+  const S = G.S;
+  if (m.eatT > 0) {
+    m.eatT -= dt;
+    if (m.eatT <= 0 && m.food) { const k = S.foods.indexOf(m.food); if (k >= 0) { S.foods.splice(k, 1); burst(m.food.x, m.food.y, '#a16207', 8); } m.food = null; }
+    return true;
+  }
+  if (m.food && (m.food.dead || !S.foods.includes(m.food))) m.food = null;
+  if (!m.food) {
+    let best = null, bd = 1e9;
+    for (const f of S.foods) { if (f.dead || f.eater && !f.eater.dead && f.eater !== m || f.thief && !f.thief.dead) continue; const d = Math.hypot(f.x - m.x, f.y - m.y); if (d < bd) { bd = d; best = f; } }
+    const path = best && findPath(S.map, m.x, m.y, best.x, best.y);
+    if (!path) { m.plague = false; m.state = 'seek'; return false; }
+    m.food = best; best.eater = m; m.path = path; m.path.push([best.x, best.y]);
+  }
+  if (moveAlong(m, sp, dt) || Math.hypot(m.food.x - m.x, m.food.y - m.y) < 0.6) { m.eatT = EXTREME.autumn.eatT; m.path = null; }
+  return true;
 }
 
 function runEvent(e) {
@@ -1694,7 +1731,18 @@ function runEvent(e) {
     hooks.toast(sp.length ? '噬菌虫潮来了！里面有会破坏菌丝的' + sp.join('、') : '噬菌虫潮来了！红色箭头是它们的方向', 4);
     hooks.sfx('wave');
   } else if (e.type === 'march') startMarch(e.n);
-  else if (e.type === 'drought') { S.drought = e.dur; hooks.toast('干旱！' + e.dur + ' 秒内吸收减半、菌丝长得慢' + (S.wet ? '；离水 ' + S.cfg.sm.wetR + ' 格内不受影响' : ''), 4); }
+  else if (e.type === 'drought') {
+    S.drought = e.dur;
+    if (e.x === 'heatwave') {
+      S.heat = e.dur;
+      for (let k = 0; k < e.burners; k++) spawnMonster('burner', null, true);
+      hooks.toast('热浪！' + e.dur + ' 秒干旱，一群火甲虫冲过来了' + (S.wet ? '；离水 ' + S.cfg.sm.wetR + ' 格内不受干旱影响' : ''), 5);
+    } else hooks.toast('干旱！' + e.dur + ' 秒内吸收减半、菌丝长得慢' + (S.wet ? '；离水 ' + S.cfg.sm.wetR + ' 格内不受影响' : ''), 4);
+  }
+  else if (e.type === 'plague') {
+    for (let k = 0; k < e.n; k++) { const m = spawnMonster('fbeetle', null, true); if (m) { m.plague = true; m.state = 'plague'; } }
+    hooks.toast('虫灾！一群蕈甲冲着地上的食物来了，吃完还会来找你', 5); hooks.sfx('wave');
+  }
   else if (e.type === 'mole') { S.moleLeft = e.n; S.moleT = 0; }
   else if (e.type === 'elite') { spawnMonster(e.kind); hooks.toast(MT[e.kind].name + '来了！打倒它就能获得一项特殊能力', 4); hooks.sfx('wave'); }
   else if (e.type === 'supply') dropSupply();
@@ -1846,7 +1894,14 @@ export function update(dt) {
 
   updateEvents(dt);
   if (S.ping) { S.ping.t -= dt; if (S.ping.t <= 0) S.ping = null; }
-  if (S.rain > 0) { S.rain -= dt; if (S.rain <= 0) { S.rainT = S.cfg.sm.rainGap[0] + R() * (S.cfg.sm.rainGap[1] - S.cfg.sm.rainGap[0]); hooks.toast('雨停了'); } }
+  if (S.rain > 0) {
+    S.rain -= dt;
+    if (S.rain <= 0) {
+      S.rainT = S.cfg.sm.rainGap[0] + R() * (S.cfg.sm.rainGap[1] - S.cfg.sm.rainGap[0]);
+      if (S.cfg.extreme === 'coldsnap') { const X = EXTREME.spring; S.snap = { at: S.time + X.delay, dur: X.frostDur }; hooks.toast('雨停了，' + X.delay + ' 秒后倒春寒：霜冻 ' + X.frostDur + ' 秒', 4); hooks.buzz(60); }
+      else hooks.toast('雨停了');
+    }
+  }
   else if (S.drought <= 0) { S.rainT -= dt; if (S.rainT <= 0) { S.rain = 22; hooks.toast('下雨了：菌丝长得更快，雨声也掩护了你', 3); } }
   if (P.fruit) { S.fruitT -= dt * (S.rain > 0 ? 2.5 : 1); if (S.fruitT <= 0) { S.fruitT = 30 / P.fruit * P.fruitMul; sproutFruit(); } }
   if (P.ring) { S.ringT -= dt; if (S.ringT <= 0) { S.ringT = 30; fairyRing(); } }
@@ -2234,7 +2289,7 @@ export function render(now) {
     ctx.fill();
   }
   // 冬季霜冻（含来之前的提示期）：画出本体和地上菇护住的范围
-  const fsi = S.cfg.frosts ? seasonInfo() : null;
+  const fsi = S.cfg.frosts || S.cfg.extreme === 'coldsnap' ? seasonInfo() : null;
   if (fsi && S.phase === 'play' && (fsi.frost > 0 || (fsi.frostIn != null && fsi.frostIn <= fsi.frostWarn))) {
     const sm = S.cfg.sm;
     ctx.lineWidth = 1.2; ctx.setLineDash([5, 4]);
@@ -2349,6 +2404,7 @@ function drawSeasonSky(S, t) {
   const L = LOOK[S.cfg.season];
   if (!L) return;
   if (L.screen) { ctx.fillStyle = L.screen; ctx.fillRect(0, 0, vw, vh); }
+  if (S.drought > 0 && S.heat > 0) { ctx.fillStyle = 'rgba(255,90,20,' + (0.1 + 0.03 * Math.sin(t * 2)) + ')'; ctx.fillRect(0, 0, vw, vh); } // 热浪
   const q = settings.hiRes ? 1 : 0.5;
   if (L.leaves) {
     const n = Math.round(L.leaves * q), cols = ['#ea580c', '#c2410c', '#f59e0b', '#b45309'];
@@ -2358,7 +2414,7 @@ function drawSeasonSky(S, t) {
     }
   }
   if (L.snow) {
-    const n = Math.round(L.snow * q * (S.frost > 0 ? 1.6 : 1));
+    const n = Math.round(L.snow * q * (S.blizzard > 0 ? 3 : S.frost > 0 ? 1.6 : 1));
     ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath();
     for (let i = 0; i < n; i++) {
       const sp = 22 + (i % 5) * 9, r = 1 + (i % 3) * 0.6, x = ((i * 97.1 + Math.sin(t * 0.7 + i * 1.3) * 18) % (vw + 20)) - 10, y = ((i * 57.9 + t * sp) % (vh + 20)) - 10;
@@ -2366,7 +2422,7 @@ function drawSeasonSky(S, t) {
     }
     ctx.fill();
   }
-  if (S.frost > 0 && L.frost) { const a = Math.min(1, S.frost / 1.5, (S.cfg.sm.frostDur - S.frost) / 1.5); const f = L.frost; ctx.fillStyle = `rgba(${f[0]},${f[1]},${f[2]},${f[3] * a})`; ctx.fillRect(0, 0, vw, vh); }
+  if (S.frost > 0) { const a = Math.min(1, S.frost / 1.5, 1) * (S.blizzard > 0 ? 2 : 1); const f = L.frost || [190, 225, 255, 0.2]; ctx.fillStyle = `rgba(${f[0]},${f[1]},${f[2]},${f[3] * a})`; ctx.fillRect(0, 0, vw, vh); }
 }
 
 // 变种：换色后的贴图（亮度映射，算法见 seasons.js 的 rampPixel）

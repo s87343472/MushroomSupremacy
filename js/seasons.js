@@ -147,6 +147,44 @@ export function variantCount(fb, years, firstMax) {
   return Math.min(fb, c);
 }
 
+// ---------- 第三批：极端天气（第 17 关起，来之前 10 秒提示）----------
+export const EXTREME = {
+  from: 17, warn: 10,
+  // 春·倒春寒：每次雨停后 delay 秒来一次短霜冻（规则同冬季霜冻）
+  spring: { id: 'coldsnap', name: '倒春寒', delay: 10, frostDur: 12 },
+  // 夏·热浪：第二次干旱变成热浪，持续时间 × durMul；开始时来一群火甲虫（burners 只，每过一年 +perYear）
+  summer: { id: 'heatwave', name: '热浪', durMul: 1.6, burners: 4, perYear: 1 },
+  // 秋·虫灾：在关卡时长 at 处来一群蕈甲，专门去吃地上的食物（count 只，每过一年 +perYear），吃完再找蘑菇
+  autumn: { id: 'plague', name: '虫灾', at: 0.45, count: 10, perYear: 2, eatT: 1.5 },
+  // 冬·暴风雪：第 which 次霜冻变成暴风雪：霜冻时长 × frostMul，期间视野 sight 格、怪物速度 × spdMul
+  winter: { id: 'blizzard', name: '暴风雪', which: 2, frostMul: 2, sight: -2, spdMul: 0.8 },
+};
+function extremeTexts() {
+  const E = EXTREME, a = E.spring, b = E.summer, c = E.autumn, d = E.winter, fd = NEUTRAL.frostDur;
+  a.tip = `第 ${E.from} 关起有倒春寒：每次雨停 ${a.delay} 秒后霜冻 ${a.frostDur} 秒，离本体和地上菇 ${NEUTRAL.frostR} 格外的菌丝停长。`;
+  b.tip = `第 ${E.from} 关起有热浪：第二次干旱变成热浪，时长 ×${b.durMul}，开始时来一群火甲虫（${b.burners} 只起）。`;
+  c.tip = `第 ${E.from} 关起有虫灾：一群蕈甲（${c.count} 只起）专门去吃地上的食物，吃完再来找你。`;
+  d.tip = `第 ${E.from} 关起有暴风雪：第 ${d.which} 次霜冻变成暴风雪，霜冻 ${fd} → ${fd * d.frostMul} 秒，期间视野 ${d.sight} 格、怪物慢 ${Math.round((1 - d.spdMul) * 100)}%。`;
+  for (const k of ['spring', 'summer', 'autumn', 'winter']) E[k].help = '极端天气·' + E[k].name + '（来之前 ' + E.warn + ' 秒提示）：' + E[k].tip.replace(/^第 \d+ 关起有[^：]+：/, '');
+}
+extremeTexts();
+// ---------- 第三批：第 15~40 关难度重调（第 1~14 关不变）----------
+export const LATE = {
+  from: 15,
+  diff0: 3.95, slope: 0.11, // 怪物强度：第 14 关 3.95，之后每关 +0.11（原来第 15 关前 +0.15、之后 +0.13）
+  graceHive: false,         // 潜伏期里虫巢不放虫（原来每次放 1 只，攒到潜伏期结束一起冲过来，第 15 关起常常一下顶到 120 只）
+  specialFrom: 25, specialAdd: 1, // 第 25 关起每波的火甲虫、雷角甲、腐蚀史莱姆、刃螳螂各 +1
+  eliteFrom: 25, eliteAt: 0.45,   // 第 25 关起非 Boss 关多一只精英（在关卡时长 45% 处）
+};
+LATE.help = `第 ${LATE.from} 关起，怪物强度每关只加 ${LATE.slope}（原来 0.13），潜伏期里虫巢不再攒虫；第 ${LATE.specialFrom} 关起每波多一些会破坏菌丝的特殊怪，非 Boss 关多一只精英。`;
+export function lateDiff(i) { return +(LATE.diff0 + (i - 13) * LATE.slope).toFixed(4); }
+
+// 第 i 关的极端天气：返回 { x, years }，没有就返回 null
+export function extremeOf(i) {
+  if (i + 1 < EXTREME.from) return null;
+  return { x: EXTREME[seasonOf(i)], years: Math.floor(i / 8) - Math.floor((EXTREME.from - 1) / 8) };
+}
+
 // 第 i 关（从 0 开始）的季节 id
 export function seasonOf(i) { return SEASON_ORDER[Math.floor((i % 8) / PER_SEASON)]; }
 
@@ -195,6 +233,29 @@ export function applySeason(cfg, i) {
   if (sm.frost) {
     cfg.frosts = [];
     for (let t = sm.frostFirst; t < cfg.dur; t += sm.frostEvery) cfg.frosts.push(t);
+  }
+  const ex = extremeOf(i);
+  if (ex) {
+    const x = ex.x;
+    cfg.extreme = x.id;
+    if (x.id === 'heatwave') {
+      const ds = ev.filter(e => e.type === 'drought'), d = ds[ds.length - 1];
+      if (d) { d.dur = Math.round(d.dur * x.durMul); d.x = 'heatwave'; d.burners = x.burners + x.perYear * ex.years; }
+    } else if (x.id === 'plague') {
+      ev.push({ t: Math.round(cfg.dur * x.at), type: 'plague', n: x.count + x.perYear * ex.years, x: 'plague' });
+      ev.sort((a, c) => a.t - c.t);
+    } else if (x.id === 'blizzard') {
+      cfg.blizzard = x.which - 1; // 第几次霜冻（从 0 数）
+    }
+  }
+  if (cfg.n >= LATE.from) {
+    cfg.diff = lateDiff(i); cfg.hiveHp = 260 * cfg.diff;
+    cfg.graceHive = LATE.graceHive;
+    if (cfg.n >= LATE.specialFrom) for (const e of cfg.events) if (e.type === 'wave') for (const k of ['fire', 'thunder', 'acid', 'slash']) if (e[k]) e[k] += LATE.specialAdd;
+    if (cfg.n >= LATE.eliteFrom && !cfg.boss) {
+      cfg.events.push({ t: Math.round(cfg.dur * LATE.eliteAt), type: 'elite', kind: cfg.n % 2 ? 'beetleKing' : 'slugKing' });
+      cfg.events.sort((a, c) => a.t - c.t);
+    }
   }
   return cfg;
 }
