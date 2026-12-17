@@ -4,7 +4,7 @@
 import { W, H, T, STAGE_COUNT, stageConfig, blocked, inMap, generate, findPath, paintTerrain, rng } from './world.js';
 import { IMG, ANIM, tintCap } from './sprites.js';
 import { rank } from './meta.js';
-import { SEASONS, LOOK, scaleCount, VARIANTS } from './seasons.js';
+import { SEASONS, LOOK, scaleCount, VARIANTS, rampPixel } from './seasons.js';
 
 export const hooks = { toast() {}, levelUp() {}, evolve() {}, stageClear() {}, end() {}, site() {}, sfx() {}, buzz() {}, select() {} };
 export const settings = { hiRes: true };
@@ -2368,7 +2368,7 @@ function drawSeasonSky(S, t) {
   if (S.frost > 0 && L.frost) { const a = Math.min(1, S.frost / 1.5, (S.cfg.sm.frostDur - S.frost) / 1.5); const f = L.frost; ctx.fillStyle = `rgba(${f[0]},${f[1]},${f[2]},${f[3] * a})`; ctx.fillRect(0, 0, vw, vh); }
 }
 
-// 变种：换色后的贴图（乘法叠色，和 TapTap 版 nvgImagePatternTinted 一样）
+// 变种：换色后的贴图（亮度映射，算法见 seasons.js 的 rampPixel）
 const vCache = {};
 function variantImg(anim, id) {
   const key = anim + ':' + id;
@@ -2377,8 +2377,9 @@ function variantImg(anim, id) {
     c.width = src.width; c.height = src.height;
     const g = c.getContext('2d');
     g.drawImage(src, 0, 0);
-    g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgb(' + VARIANTS[id].tint.join(',') + ')'; g.fillRect(0, 0, c.width, c.height);
-    g.globalCompositeOperation = 'destination-in'; g.drawImage(src, 0, 0);
+    const im = g.getImageData(0, 0, c.width, c.height), d = im.data, ramp = VARIANTS[id].ramp;
+    for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const p = rampPixel(d[i], d[i + 1], d[i + 2], ramp); d[i] = p[0]; d[i + 1] = p[1]; d[i + 2] = p[2]; }
+    g.putImageData(im, 0, 0);
     vCache[key] = c;
   }
   return vCache[key];

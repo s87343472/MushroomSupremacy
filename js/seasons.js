@@ -84,25 +84,25 @@ function texts(id) {
 for (const id of SEASON_ORDER) Object.assign(SEASONS[id], texts(id));
 
 // ---------- 第二批：四季怪物变种 ----------
-// 现有怪换色 + 一个小标记 + 一个新行为。只在本季、第 from 关起出现。
+// 现有怪换色（按亮度映射到 ramp 的深色→浅色，TapTap 版用同样算法预先烘好的贴图）+ 一个小标记 + 一个新行为。只在本季、第 from 关起出现。
 // 孵化蕈甲、焦壳甲虫、霜甲虫替换虫潮里的蕈甲（不增加总数）；搬粮小鬼单独按时间来。
 export const VARIANTS = {
-  hatch: { id: 'hatch', season: 'spring', base: 'fbeetle', name: '孵化蕈甲', from: 9, tint: [255, 170, 225],
+  hatch: { id: 'hatch', season: 'spring', base: 'fbeetle', name: '孵化蕈甲', from: 9, anim: 'fbeetle_hatch_anim', ramp: [[110, 40, 90], [255, 215, 240]],
     kids: 2,          // 死后分出几只小蕈甲
     kidHp: 0.4,       // 小蕈甲血量 = 母体满血 × 这个数（不带词缀，不再分裂）
     kidSize: 0.65,    // 小蕈甲画多大
     kidNut: 0.15 },   // 小蕈甲尸体养分 = 蕈甲尸体 × 这个数（不计入击杀数）
-  scorch: { id: 'scorch', season: 'summer', base: 'fbeetle', name: '焦壳甲虫', from: 4, tint: [255, 125, 70],
+  scorch: { id: 'scorch', season: 'summer', base: 'fbeetle', name: '焦壳甲虫', from: 4, anim: 'fbeetle_scorch_anim', ramp: [[30, 20, 18], [255, 140, 50]],
     fireT: 3,         // 死后原地烧几秒
     fireR: 1,         // 烧断几格内的菌丝（本体那一格不烧）
     wetR: 2 },        // 离水几格内点不着
-  thief: { id: 'thief', season: 'autumn', base: 'ant', name: '搬粮小鬼', from: 5, tint: [255, 205, 90],
+  thief: { id: 'thief', season: 'autumn', base: 'ant', name: '搬粮小鬼', from: 5, anim: 'imp_thief_anim', ramp: [[90, 60, 10], [255, 225, 110]],
     first: 60,        // 第一只在第几秒来
     every: 45,        // 之后每隔几秒来一只（每过一年少 everyCut 秒，最少 everyMin 秒）
     everyCut: 5, everyMin: 30,
     maxActive: 2,     // 同时最多几只在场
     carrySpd: 0.85 }, // 叼着食物时的移动速度倍数
-  frost: { id: 'frost', season: 'winter', base: 'fbeetle', name: '霜甲虫', from: 7, tint: [150, 205, 255],
+  frost: { id: 'frost', season: 'winter', base: 'fbeetle', name: '霜甲虫', from: 7, anim: 'fbeetle_frost_anim', ramp: [[30, 70, 120], [225, 245, 255]],
     armor: 5,         // 前几次被命中只受一半伤害
     armorMul: 0.5 },  // 破甲前受到的伤害倍数（持续伤害也减半，但不算次数）
 };
@@ -196,4 +196,10 @@ export function applySeason(cfg, i) {
     for (let t = sm.frostFirst; t < cfg.dur; t += sm.frostEvery) cfg.frosts.push(t);
   }
   return cfg;
+}
+
+// 变种换色：像素亮度 L 映射到 ramp[0]→ramp[1]（两版共用这一个算法；TapTap 版的贴图由它离线生成）
+export function rampPixel(r, g, b, ramp) {
+  const l = Math.min(1, (0.3 * r + 0.59 * g + 0.11 * b) / 255 * 1.15), [d, w] = ramp;
+  return [Math.round(d[0] + (w[0] - d[0]) * l), Math.round(d[1] + (w[1] - d[1]) * l), Math.round(d[2] + (w[2] - d[2]) * l)];
 }
