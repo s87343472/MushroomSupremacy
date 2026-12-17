@@ -68,12 +68,31 @@ export const ATTACK_T = ['shooter', 'fog', 'halluc', 'bind'];
 // ---------- 升级 ----------
 const hasTower = P => Object.keys(P.towers).some(k => k !== 'receiver');
 export const hasAttack = P => ATTACK_T.some(k => P.towers[k]);
+// 各类加成真正作用到的来源（学习条件按这个判断，说明文字也按这个写；与 TapTap 版 Data.lua 一致）
+// 命中类（走 hitMonster，吃元素、暗蚀、吸血）：孢子射手、陷阱菇、本体孢弹、孢子风暴
+export const hasHitter = P => !!(P.towers.shooter || P.towers.trap || P.coreGun > 0 || P.coreStorm > 0);
+// 吃伤害加成：命中类 + 毒雾菇、缠绕菇（致幻菇不造成伤害）
+export const hasDamager = P => hasHitter(P) || !!(P.towers.fog || P.towers.bind);
+// 吃攻速：孢子射手、致幻菇、本体孢弹（毒雾菇的毒是持续的，缠绕菇没有冷却，陷阱按固定时间重埋）
+export const hasFast = P => !!(P.towers.shooter || P.towers.halluc || P.coreGun > 0);
+// 吃射程：孢子射手（全额）、毒雾菇和致幻菇（一半）；缠绕菇不吃
+export const hasRanged = P => !!(P.towers.shooter || P.towers.fog || P.towers.halluc);
+// 会弹射的：孢子射手和本体孢弹的孢子弹
+export const hasShots = P => !!(P.towers.shooter || P.coreGun > 0);
+// 地上菇的实际作用范围（范围圈也用它画）：射程加成射手全吃、毒雾和致幻吃一半、缠绕不吃；每升 1 级 +0.5（缠绕除外）
+export const RANGE_K = { shooter: 1, fog: 0.5, halluc: 0.5, bind: 0 };
+export function rangeOf(type, P, lv = 1) {
+  const tt = TT[type];
+  if (!tt || !tt.range) return null;
+  const k = RANGE_K[type] || 0;
+  return tt.range + P.rangeAdd * k + (k > 0 ? 0.5 * ((lv || 1) - 1) : 0);
+}
 export const UPGRADES = [
   // 通用（不占特性槽）
   { id: 'hp', name: '厚实菌盖', desc: '生命上限 +12，并立刻回复 12', max: 6, apply: P => { P.maxHp += 12; P.hp += 12; } },
   { id: 'grow', name: '疾速生长', desc: '菌丝生长速度 +20%', max: 4, apply: P => { P.grow *= 1.2; } },
   { id: 'reach', name: '长程菌丝', desc: '菌丝长度 +1 格', max: 4, apply: P => { P.reach += 1; } },
-  { id: 'cost', name: '节约分裂', desc: '每放一根菌丝少花 1 点生命（最低 2.5）', max: 3, apply: P => { P.cost = Math.max(2.5, P.cost - 1); } },
+  { id: 'cost', name: '节约分裂', desc: '每放一根菌丝少花 1 点生命（最低 2.5）', max: 3, req: P => P.cost > 2.5, apply: P => { P.cost = Math.max(2.5, P.cost - 1); } },
   { id: 'absorb', name: '高效分解', desc: '菌丝吃食物更快 +20%', max: 4, apply: P => { P.absorb *= 1.2; } },
   { id: 'regen', name: '自愈', desc: '蘑菇本体每秒自动回 0.2 点生命', max: 3, apply: P => { P.regen += 0.2; } },
   { id: 'sight', name: '菌丝感知', desc: '能看到更远（视野 +1 格）', max: 2, apply: P => { P.sight += 1; } },
@@ -85,7 +104,7 @@ export const UPGRADES = [
   { id: 'precise', name: '精准生长', desc: '菌丝停在你松手的位置，不再一路长到底；长得短花得少（最少 4 成）', max: 1, minLv: 3, apply: P => { P.precise = true; } },
   { id: 'split', name: '多重分裂', desc: '一次能放出的菌丝 +1 根（放之前可选根数，每根都扣生命）', max: 2, minLv: 5, req: P => P.precise, apply: P => { P.maxSplit += 1; } },
   // 进攻菇
-  { id: 't_shooter', name: '孢子射手', desc: '解锁地上菇：孢子射手，每 0.9 秒向 4 格内最近的敌人喷一发孢子，伤害 5', max: 1, apply: P => { P.towers.shooter = true; },
+  { id: 't_shooter', name: '孢子射手', desc: '解锁地上菇：孢子射手，每 0.9 秒向 4 格内最近的敌人喷一发孢子，伤害 5', max: 1, req: P => !P.towers.shooter, apply: P => { P.towers.shooter = true; },
     bio: '水玉霉能把孢子囊像炮弹一样射出两米多远' },
   { id: 't_fog', name: '毒雾菇', desc: '解锁地上菇：毒雾菇，每 2 秒放毒雾，2.5 格内敌人每秒掉 3 血', max: 1, minLv: 3, apply: P => { P.towers.fog = true; },
     bio: '很多真菌会分泌毒素，抑制周围的生物' },
@@ -93,29 +112,29 @@ export const UPGRADES = [
     bio: '裸盖菇等真菌含有致幻成分，动物吃了会神志不清' },
   { id: 't_bind', name: '缠绕菇', desc: '解锁地上菇：缠绕菇，缠住 2.2 格内 1 个敌人，每秒吸 3 血。再学一级：每株多缠 1 个，能定住更大的怪', max: 3, minLv: 3, apply: P => { P.towers.bind = true; P.bindLv = (P.bindLv || 0) + 1; },
     bio: '节丛孢菌会用菌丝圈套住路过的线虫，再把它消化掉' },
-  { id: 'tw_dmg', name: '孢子强化', desc: '进攻菇伤害 +15%', max: 5, req: hasAttack, apply: P => { P.dmgMul += 0.15; } },
-  { id: 'tw_speed', name: '快速成熟', desc: '进攻菇攻击速度 +10%', max: 4, req: hasAttack, apply: P => { P.spdMul *= 1.1; } },
-  { id: 'tw_range', name: '高菌柄', desc: '孢子射手射程 +0.6 格，毒雾菇、致幻菇范围 +0.3 格', max: 3, req: hasAttack, apply: P => { P.rangeAdd += 0.6; } },
+  { id: 'tw_dmg', name: '孢子强化', desc: '孢子射手、毒雾菇、缠绕菇、陷阱菇和本体攻击的伤害 +15%', max: 5, req: hasDamager, apply: P => { P.dmgMul += 0.15; } },
+  { id: 'tw_speed', name: '快速成熟', desc: '孢子射手、致幻菇和本体孢弹的攻击速度 +10%', max: 4, req: hasFast, apply: P => { P.spdMul *= 1.1; } },
+  { id: 'tw_range', name: '高菌柄', desc: '孢子射手射程 +0.6 格，毒雾菇、致幻菇范围 +0.3 格', max: 3, req: hasRanged, apply: P => { P.rangeAdd += 0.6; } },
   // 防御
   { id: 't_glow', name: '光菇', desc: '解锁地上菇：光菇，生命 140、减伤 30%，吸引 5 格内的敌人来打它', max: 1, minLv: 3, apply: P => { P.towers.glow = true; },
     bio: '蜜环菌、小菇等发光真菌会在夜里发出绿光' },
   { id: 't_trap', name: '陷阱菇', desc: '解锁地上菇：陷阱菇，埋着不被攻击，敌人走到 1.1 格内就炸，只伤这 1 个，伤害 30', max: 1, minLv: 3, apply: P => { P.towers.trap = true; },
     bio: '马勃成熟后一碰就炸开，喷出一大团孢子' },
-  { id: 'tw_hp', name: '坚韧菌盖', desc: '所有地上菇生命 +20%', max: 5, req: hasTower, apply: P => { P.towerHpMul += 0.2; } },
+  { id: 'tw_hp', name: '坚韧菌盖', desc: '所有地上菇生命 +20%（已种下的也按比例加）', max: 5, req: hasTower, apply: P => { P.towerHpMul += 0.2; } },
   { id: 'tw_cost', name: '节俭出菇', desc: '种菇消耗的养分 -10%', max: 2, req: hasTower, apply: P => { P.costMul *= 0.9; } },
   { id: 'k_decoy', name: '替身', desc: '本体技能（冷却 50 秒）：在离本体 3~7 格的菌丝上长出替身菇，吸引 7 格内的敌人，持续 15 秒。2 级：替身生命 60 → 120', max: 2, minLv: 3, apply: P => { P.act.decoy = (P.act.decoy || 0) + 1; } },
   { id: 'k_fake', name: '假死', desc: '本体技能（冷却 45 秒）：缩回地下 4 秒（2 级 6 秒），期间本体无敌，敌人也不会盯上它', max: 2, minLv: 3, apply: P => { P.act.fake = (P.act.fake || 0) + 1; } },
   { id: 'sclerotium', name: '菌核', desc: '每关一次：本体受到致命伤害时缩成菌核，恢复到 40% 生命，3 秒无敌，正在攻击本体的敌人晕 3 秒', max: 1, minLv: 4, apply: P => { P.sclerotium = true; },
     bio: '环境恶劣时，菌丝会缩成坚硬的菌核休眠，熬过冬天再长出来' },
   // 元素（作用于进攻菇）
-  { id: 'e_ice', name: '冰霜孢子', desc: '进攻菇命中让敌人减速 55%，持续 2 秒（2 级：减速 65%，2.5 秒）', max: 2, req: hasAttack, apply: P => { P.el.ice++; } },
-  { id: 'e_fire', name: '灼烧孢子', desc: '进攻菇命中点燃敌人：3 秒内每秒掉 2 血（2 级每秒 4 血）', max: 2, req: hasAttack, apply: P => { P.el.fire++; } },
-  { id: 'e_poison', name: '剧毒孢子', desc: '进攻菇命中让敌人中毒：3 秒内每秒掉 1.5 血（2 级 3 血）；毒雾菇伤害每级 +50%', max: 2, req: hasAttack, apply: P => { P.el.poison++; },
+  { id: 'e_ice', name: '冰霜孢子', desc: '孢子射手、陷阱菇、本体孢弹和孢子风暴命中时让敌人减速 55%，持续 2 秒（2 级：减速 65%，2.5 秒）', max: 2, req: hasHitter, apply: P => { P.el.ice++; } },
+  { id: 'e_fire', name: '灼烧孢子', desc: '孢子射手、陷阱菇、本体孢弹和孢子风暴命中时点燃敌人：3 秒内每秒掉 2 血（2 级每秒 4 血）', max: 2, req: hasHitter, apply: P => { P.el.fire++; } },
+  { id: 'e_poison', name: '剧毒孢子', desc: '孢子射手、陷阱菇、本体孢弹和孢子风暴命中时让敌人中毒：3 秒内每秒掉 1.5 血（2 级 3 血）；毒雾菇伤害每级 +50%', max: 2, req: P => hasHitter(P) || !!P.towers.fog, apply: P => { P.el.poison++; },
     bio: '毒鹅膏的毒素几克就能致命' },
-  { id: 'e_thunder', name: '雷鸣孢子', desc: '孢子射手命中后弹到 2.5 格内另 1 个敌人（2 级 2 个），造成 60% 伤害', max: 2, req: P => P.towers.shooter, apply: P => { P.el.thunder++; },
+  { id: 'e_thunder', name: '雷鸣孢子', desc: '孢子射手和本体孢弹命中后弹到 2.5 格内另 1 个敌人（2 级 2 个），造成 60% 伤害', max: 2, req: hasShots, apply: P => { P.el.thunder++; },
     bio: '有研究发现，打雷之后香菇等蘑菇的产量会明显增加' },
-  { id: 'e_light', name: '圣光孢子', desc: '进攻菇对精英和 Boss 伤害 +40%，地上菇照亮范围 +1 格（每级）', max: 2, req: hasAttack, apply: P => { P.el.light++; } },
-  { id: 'e_dark', name: '暗蚀孢子', desc: '进攻菇造成伤害的 10% 转为本体生命（2 级 20%）', max: 2, req: hasAttack, apply: P => { P.el.dark++; } },
+  { id: 'e_light', name: '圣光孢子', desc: '孢子射手、陷阱菇、本体孢弹和孢子风暴对精英和 Boss 伤害 +40%，地上菇照亮范围 +1 格（每级）', max: 2, req: hasHitter, apply: P => { P.el.light++; } },
+  { id: 'e_dark', name: '暗蚀孢子', desc: '孢子射手、陷阱菇、本体孢弹和孢子风暴命中造成伤害的 10% 转为本体生命（2 级 20%）', max: 2, req: hasHitter, apply: P => { P.el.dark++; } },
   // 生态
   { id: 'k_hide', name: '隐匿', desc: '本体技能（冷却 60 秒）：所有地上的蘑菇隐身 10 秒（2 级 14 秒），敌人跟丢目标（Boss 不受影响）', max: 2, minLv: 2, apply: P => { P.act.hide = (P.act.hide || 0) + 1; },
     bio: '松露一辈子长在地下，只有成熟时的气味才会引来动物' },
@@ -188,7 +207,7 @@ const SKILLS = {
   venom: { name: '剧毒结晶', desc: '剧毒孢子 +1 级：命中中毒每秒多掉 1.5 血，毒雾菇伤害 +50%', apply: P => { P.el.poison++; } },
   bark: { name: '树皮菌盖', desc: '所有地上菇受到的伤害 -25%', apply: P => { P.towerArmor = 0.25; } },
   eye: { name: '复眼', desc: '孢子射手射程 +1 格，毒雾菇、致幻菇 +0.5 格', apply: P => { P.rangeAdd += 1; } },
-  vamp: { name: '吸血孢子', desc: '进攻菇造成伤害的 8% 回复本体', apply: P => { P.lifesteal = 0.08; } },
+  vamp: { name: '吸血孢子', desc: '孢子射手、陷阱菇、本体孢弹和孢子风暴命中造成伤害的 8% 回复本体', apply: P => { P.lifesteal = 0.08; } },
   swift: { name: '急速菌丝', desc: '菌丝生长和运回速度 +50%', apply: P => { P.grow *= 1.5; P.transport *= 1.5; } },
 };
 
@@ -201,20 +220,21 @@ export const EVOS = [
     { id: 'root', name: '深根菌', desc: '扎根处土壤的回血和经验翻倍，本体每秒回复 1% 生命上限', tint: [110, 200, 80], apply: P => { P.soilMul *= 2; P.coreRegen = 0.01; } },
   ],
   [
-    { id: 'king', name: '菌王', desc: '所有地上菇生命 +30%、进攻菇伤害 +20%，本体戴上王冠', apply: P => { P.towerHpMul += 0.3; P.dmgMul += 0.2; } },
+    { id: 'king', name: '菌王', desc: '所有地上菇生命 +30%（已种下的也算）、攻击伤害 +20%，本体戴上王冠', apply: P => { P.towerHpMul += 0.3; P.dmgMul += 0.2; } },
     { id: 'giant', name: '巨型子实体', desc: '本体变大，视野 +3，周围 3 格内的敌人减速 40%', apply: P => { P.sight += 3; P.coreSlow = true; } },
     { id: 'storm', name: '孢子风暴', desc: '本体每 12 秒爆发一次，5 格内敌人受 40 点伤害并迷失 2 秒', apply: P => { P.coreStorm = 1; } },
   ],
   [
     { id: 'undying', name: '不朽菌核', desc: '菌核每关可以触发 2 次：受到致命伤害时恢复到 40% 生命', apply: P => { P.sclerotium = true; P.scleroMax = 2; } },
     { id: 'heart', name: '森林之心', desc: '食物换养分 +50%，种菇和进化的消耗 -30%', apply: P => { P.nutriMul += 0.5; P.costMul *= 0.7; } },
-    { id: 'overlord', name: '真菌霸主', desc: '进攻菇攻速 +30%，本体获得孢弹（已有则伤害 8 → 16）', apply: P => { P.spdMul *= 1.3; P.coreGun = (P.coreGun || 0) + 1; } },
+    { id: 'overlord', name: '真菌霸主', desc: '孢子射手、致幻菇和本体孢弹攻速 +30%，本体获得孢弹（已有则伤害 8 → 16）', apply: P => { P.spdMul *= 1.3; P.coreGun = (P.coreGun || 0) + 1; } },
   ],
 ];
 export function evoOptions() { return EVOS[G.P.evo.length] || []; }
 export function chooseEvo(e) {
   const P = G.P;
   e.apply(P);
+  syncTowerHp();
   P.evo.push(e.id);
   G.pendingEvo = Math.max(0, (G.pendingEvo || 0) - 1);
   hooks.toast('本体进化：' + e.name, 3);
@@ -232,6 +252,17 @@ export const SHROOM_EVO = {
   glow: ['吸引范围 5 → 6 格，生命 +50%', '吸引范围 7 格，每秒给 3 格内的地上菇回 3 血'],
   trap: ['伤害 30 → 42，9 秒就能重新埋伏，生命 +50%', '炸开时伤到 1.6 格内所有敌人，伤害 42 → 76，5 秒就能重新埋伏'],
 };
+// 地上菇生命按当前 towerHpMul 重算（坚韧菌盖、菌王对已种下的菇也生效），当前血量按比例跟着变；替身除外。
+// 由公式直接算出，重复调用不会重复加成
+export function syncTowerHp() {
+  const S = G && G.S, P = G && G.P;
+  if (!S || !S.shrooms) return;
+  for (const s of S.shrooms) {
+    if (!s.alive || s.type === 'decoy' || !TT[s.type]) continue;
+    const m = TT[s.type].hp * P.towerHpMul * (1 + 0.5 * ((s.lv || 1) - 1));
+    if (s.maxHp > 0 && Math.abs(m - s.maxHp) > 1e-9) { s.hp = s.hp * m / s.maxHp; s.maxHp = m; }
+  }
+}
 export function evolveCost(s) { return Math.round(TT[s.type].cost * (s.lv === 1 ? 1.2 : 2.4) * G.P.costMul); }
 export function evolveShroom(s) {
   const P = G.P;
@@ -297,7 +328,7 @@ export function newRun(strainId = 'hide') {
 // 存档：每过一关存一次，可以下次继续
 const RUN_KEY = 'mushroom_run_v2';
 export function saveRun() {
-  try { localStorage.setItem(RUN_KEY, JSON.stringify({ strain: G.strain.id, P: G.P, stage: G.stage, totalTime: G.totalTime })); } catch (e) { /* 忽略 */ }
+  try { localStorage.setItem(RUN_KEY, JSON.stringify({ strain: G.strain.id, P: G.P, stage: G.stage, totalTime: G.totalTime, pendingLv: G.pendingLv || 0, pendingEvo: G.pendingEvo || 0 })); } catch (e) { /* 忽略 */ }
 }
 export function clearRun() { try { localStorage.removeItem(RUN_KEY); } catch (e) { /* 忽略 */ } }
 export function savedRun() {
@@ -308,7 +339,12 @@ export function continueRun() {
   if (!d) return false;
   const strain = STRAINS.find(x => x.id === d.strain) || STRAINS[0];
   const P = { ...newP(), ...d.P };
-  G = { strain, P, stage: d.stage, totalTime: d.totalTime || 0, pendingLv: 0, modal: false, paused: false, over: false, S: null, split: 1, win: false };
+  P.evo = P.evo || []; P.skills = P.skills || [];
+  // 待选升级：新存档带着；旧存档没有这一项，按 0 处理（和以前一样）。
+  // 待选进化：按等级跨过的进化档数减去已选的算，旧存档也能补回，已选的不会重复给
+  const due = Math.min(EVO_LV.filter(lv => (P.level || 1) >= lv).length, EVOS.length);
+  G = { strain, P, stage: d.stage, totalTime: d.totalTime || 0, pendingLv: Math.max(0, Math.floor(Number(d.pendingLv) || 0)),
+    pendingEvo: Math.max(0, due - P.evo.length), modal: false, paused: false, over: false, S: null, split: 1, win: false };
   startStage(d.stage);
   return true;
 }
@@ -746,7 +782,7 @@ function absorbFood(dt) {
       if (n) f.anchor = n.i;
     }
     if (f.anchor < 0) continue;
-    const rot = P.whiteRot && (f.spr === 'rotting_plant' || f.spr === 'animal_carcass' || f.type === 'corpse' || f.type === 'bigLog') ? 2 : 1;
+    const rot = P.whiteRot && (f.spr === 'rotting_plant' || f.spr === 'animal_carcass' || f.spr === 'beetle_dead' || f.type === 'corpse' || f.type === 'bigLog') ? 2 : 1;
     // 细须够到的食物吸收得慢：直接接触 100%，细须 50%，每远 1 格再 -10%，最低 25%
     const an = S.nodes[f.anchor], gap = Math.hypot(an.x - f.x, an.y - f.y) - (f.r + 0.4);
     f.eff = gap <= 0 ? 1 : Math.max(0.25, 0.5 - 0.1 * Math.floor(gap));
@@ -932,6 +968,7 @@ function inRange(x, y, r, fn) {
 function hitMonster(m, dmg, chain) {
   const P = G.P, S = G.S, mt = MT[m.type];
   if (m.dead) return;
+  const base = dmg; // 弹射按原始伤害算，不带这一下的圣光加成
   if (P.el.light && (mt.elite || mt.boss)) dmg *= 1 + 0.4 * P.el.light;
   dmg *= P.dmgMul;
   // 霜甲虫：带灼烧的命中直接破甲；否则这一下按半伤害算，并扣一次冰甲
@@ -951,7 +988,7 @@ function hitMonster(m, dmg, chain) {
       if (o === m || o.dead || Math.hypot(o.x - m.x, o.y - m.y) > 2.5) continue;
       left--;
       S.zaps.push({ x1: m.x, y1: m.y, x2: o.x, y2: o.y, t: 0.15 });
-      hitMonster(o, dmg / P.dmgMul * 0.6, false);
+      hitMonster(o, base * 0.6, false);
     }
   }
 }
@@ -1854,6 +1891,7 @@ export function chooseUpgrade(u) {
   u.apply(P);
   P.taken[u.id] = (P.taken[u.id] || 0) + 1;
   P.hp = Math.min(P.hp, P.maxHp);
+  syncTowerHp();
   G.pendingLv--;
   G.S.lightDirty = true;
 }
@@ -2145,7 +2183,7 @@ export function render(now) {
       const tt = TT[sh.type], img = IMG['sh_' + sh.type] || IMG.mushroom_player;
       const w = tt.size * (1 + 0.12 * ((sh.lv || 1) - 1)), h = w * img.height / img.width;
       if (G.selShroom === sh) {
-        const r = (tt.range ? tt.range + P.rangeAdd + 0.5 * (sh.lv - 1) : tt.taunt ? tt.taunt + sh.lv - 1 : tt.trigger || 1.2);
+        const r = rangeOf(sh.type, P, sh.lv) ?? (tt.taunt ? tt.taunt + sh.lv - 1 : tt.trigger || 1.2);
         ctx.strokeStyle = 'rgba(251,191,36,0.6)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(sh.x * 16, sh.y * 16, r * 16, 0, 6.28); ctx.stroke();
         ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(sh.x * 16, sh.y * 16 + 1, w * 0.45, w * 0.18, 0, 0, 6.28); ctx.stroke();
       }
@@ -2267,7 +2305,7 @@ export function render(now) {
   // 种菇模式：显示可种的菌丝范围和射程
   if (G.plantType && S.phase === 'play') {
     const tt = TT[G.plantType];
-    const r = tt.range ? tt.range + P.rangeAdd : tt.taunt || tt.trigger || 0;
+    const r = rangeOf(G.plantType, P, 1) ?? (tt.taunt || tt.trigger || 0);
     ctx.fillStyle = 'rgba(190,242,100,0.5)';
     for (const n of S.nodes) if (live(n) && !n.shroom && n.i % 2 === 0 && vis(n.x, n.y)) ctx.fillRect(n.x * 16 - 1, n.y * 16 - 1, 2, 2);
     if (r) for (const sh of S.shrooms) if (sh.alive && sh.type === G.plantType) { ctx.strokeStyle = 'rgba(251,191,36,0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(sh.x * 16, sh.y * 16, r * 16, 0, 6.28); ctx.stroke(); }
