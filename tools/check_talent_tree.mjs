@@ -179,7 +179,7 @@ step('B2', () => {
   const f0 = dmg('fog', false), f1 = dmg('fog', true), b0 = dmg('bind', false), b1 = dmg('bind', true);
   const G = newGame('hide'); G.P.towers.fog = true;
   const reqOk = U('tw_speed').req(G.P) && !U('e_fire').req(G.P);
-  check('B2', near(f1 / f0, 1.4641, 0.03) && near(b1 / b0, 1.4641, 0.03) && reqOk, `毒雾 ${f3(f0)} → ${f3(f1)}，缠绕 ${f3(b0)} → ${f3(b1)}，只有毒雾时快速成熟可学 / 灼烧不可学 ${reqOk}`);
+  check('B2', near(f1 / f0, 1.05 ** 4, 0.03) && near(b1 / b0, 1.05 ** 4, 0.03) && reqOk, `毒雾 ${f3(f0)} → ${f3(f1)}，缠绕 ${f3(b0)} → ${f3(b1)}，只有毒雾时快速成熟可学 / 灼烧不可学 ${reqOk}`);
 });
 step('抽满', () => {
   let full = true;

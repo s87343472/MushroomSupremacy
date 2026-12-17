@@ -1,6 +1,9 @@
 // 局外成长：孢子与天赋树，存在本地（与 TapTap 版 scripts/Game/Meta.lua 一一对应，改一处要同步另一处）
 // 0.16.0 天赋树按流派重排：根基 / 孢射 / 菌雾 / 生态 / 坚守。存档版本 2 → 3，见 migrate()。
-const KEY = 'mushroom_supremacy_v1';
+import './env.js'; // 测试版先换本机存档前缀
+// 0.16.0 起天赋存档存在新键；旧键（0.15 的 v2 存档）只读不写：读不到新键时从旧键转换，旧数据原样留着，0.15.0 永远看不到 v3
+const KEY = 'mushroom_supremacy_v3';
+export const LEGACY_KEY = 'mushroom_supremacy_v1';
 export const META_VERSION = 3;
 export const BONUS_PCT = 10; // 改版退还时的补偿：退还数的 10%，向上取整
 
@@ -148,6 +151,7 @@ export const meta = load();
 function load() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* 忽略损坏的存档 */ }
+  if (!d) { try { d = JSON.parse(localStorage.getItem(LEGACY_KEY)); } catch (e) { d = null; } } // 还没转换过：读旧存档
   if (!d || typeof d.spores !== 'number') return fresh();
   d = { talents: {}, runs: 0, wins: 0, best: 0, spent: {}, ...d };
   loadChanged = migrate(d);

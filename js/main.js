@@ -1,8 +1,10 @@
 // 界面与流程
+import { TEST } from './env.js'; // 必须第一个导入：测试版要先把本机存档换成 test__ 前缀
 import { loadAssets, IMG } from './sprites.js';
 import { STAGE_COUNT, stageConfig } from './world.js';
 import * as toy from './toy.js';
-import { metaHooks, adoptMeta, takeNotice, meta, saveMeta, TALENTS, BRANCHES, tierReq, talentCost, rank, buyTalent, branchSpent, tierOpen, resetMeta } from './meta.js';
+import { hookCloudSave, syncCloud } from './cloud.js';
+import { takeNotice, meta, saveMeta, TALENTS, BRANCHES, tierReq, talentCost, rank, buyTalent, branchSpent, tierOpen, resetMeta } from './meta.js';
 import { VERSION, CHANGELOG } from './version.js';
 import { sfx, buzz, sfxState } from './sfx.js';
 import * as game from './game.js';
@@ -192,7 +194,15 @@ $('settingsBtn').onclick = () => openOverlay('settings');
 $('settingsBtn2').onclick = () => openOverlay('settings');
 $('aboutBtn').onclick = () => { renderAbout(); openOverlay('about'); };
 setupMoreGames(() => openOverlay('more'));
-$('verTag').textContent = 'v' + VERSION;
+$('verTag').textContent = 'v' + VERSION + (TEST ? ' 测试版' : '');
+if (TEST) {
+  // 测试版标记：标题上方一行字，提醒不会影响正式存档
+  const tag = document.createElement('div');
+  tag.textContent = '测试版 · 存档和排行榜与正式版分开';
+  tag.style.cssText = 'position:fixed;top:calc(4px + var(--sat, 0px));left:0;right:0;text-align:center;z-index:99;color:#fde047;font-size:13px;pointer-events:none;text-shadow:0 1px 0 #000';
+  document.body.appendChild(tag);
+  document.title = '【测试版】' + document.title;
+}
 
 function renderAbout() {
   $('aboutVer').textContent = 'v' + VERSION;
@@ -556,18 +566,13 @@ game.hooks.end = () => {
 };
 
 // ---------- B站 Toy：云存档、排行榜、分享、安全区 ----------
-let cloudTimer = 0;
-metaHooks.onSave = str => { clearTimeout(cloudTimer); cloudTimer = setTimeout(() => toy.cloudSave('meta', str), 1500); };
+// 云存档同步见 cloud.js：0.16.0 起只写新键 meta3，0.15 的旧键 meta 只读
+hookCloudSave(toy);
 (async () => {
   if (!toy.inToy()) return;
   toy.watchSafeArea();
   $('privacyText').textContent = '在 B站里玩时，孢子和天赋会存到你的 B站账号下（只有本游戏能读），换手机也不会丢；局内进度仍保存在当前设备。排行榜只显示你的 B站昵称和头像。';
-  const s = await toy.cloudLoad('meta');
-  let cloud = null;
-  if (s) { try { cloud = JSON.parse(s); } catch (e) { /* 坏数据忽略 */ } }
-  if (cloud && adoptMeta(cloud)) { refreshTitle(); game.hooks.toast('已同步你在 B站账号里的孢子和天赋', 3); showMetaNotice(); }
-  // 云端还没有、或者本地更新（比如本地刚做完天赋改版转换）：把本地进度传上去
-  else if ((meta.seq || 0) > 0 && (!cloud || (cloud.seq || 0) < meta.seq)) toy.cloudSave('meta', JSON.stringify(meta));
+  if (await syncCloud(toy) === 'adopted') { refreshTitle(); game.hooks.toast('已同步你在 B站账号里的孢子和天赋', 3); showMetaNotice(); }
   const rk = await toy.can('getRankList');
   show('rankBtn', rk); show('endRankBtn', rk);
   show('shareBtn', await toy.can('share'));

@@ -1,5 +1,6 @@
 // 检查：天赋存档转换（0.16.0 天赋树重排，存档版本 2 → 3），与 TapTap 版 tests/check_talent_saves.lua 对应，另加网页版独有的情况：
 // 很早的 v1 存档、B 站云存档（新旧两端、多设备）、旧网页缓存改回版本 2、存档写失败。
+// 0.16.0 起：旧存档在旧键 mushroom_supremacy_v1（只读），转换结果存到新键 mushroom_supremacy_v3。
 // 用法（仓库根目录）：node tools/check_talent_migrate.mjs ，任一条不通过时退出码为 1。不碰真实账号和真实云存档（云端用内存里的假数据）。
 const KEY = 'mushroom_supremacy_v1';
 let store = {}, failWrites = false;
@@ -48,8 +49,11 @@ const isInt = x => Number.isInteger(x);
 for (const c of cases) {
   store = {};
   if (c.raw) store[KEY] = c.raw; else if (c.data) store[KEY] = JSON.stringify(c.data);
+  const legacyBefore = store[KEY];
   const M = await open();
   const m = M.meta;
+  ok(store[KEY] === legacyBefore, `${c.name}：0.15 的旧键被改动了（0.15.0 只认它）`);
+  if (c.data && typeof c.data.spores === 'number' && !c.data.v3 && (c.data.version || 1) < 3) ok(JSON.parse(store['mushroom_supremacy_v3'] || 'null')?.spores === c.spores, `${c.name}：转换结果没存到新键`);
   ok(m.version === 3, `${c.name}：版本号应为 3，实际 ${m.version}`);
   ok(m.spores === c.spores && isInt(m.spores), `${c.name}：孢子应为 ${c.spores}，实际 ${m.spores}`);
   if (c.notice) ok(m.notice && m.notice.refund === c.notice[0] && m.notice.bonus === c.notice[1], `${c.name}：提示应为 退还 ${c.notice[0]} 补偿 ${c.notice[1]}，实际 ${JSON.stringify(m.notice)}`);
@@ -95,13 +99,13 @@ for (const c of cases) {
   ok(L.adoptMeta(cloudNewer), '云 2：没采用序号更大的云端存档');
   ok(L.meta.spores === 7 + 400 + 40 && L.meta.version === 3 && L.rank('b_hp') === 2 && !L.rank('c_slot') && L.meta.seq === 31,
     `云 2：云端 v2 转换后孢子应为 447、序号 31，实际 ${L.meta.spores} / ${L.meta.seq}`);
-  const uploaded = JSON.parse(store[KEY]);
+  const uploaded = JSON.parse(store['mushroom_supremacy_v3']);
   ok(uploaded.version === 3 && uploaded.spores === 447, '云 2：转换后的存档没存到本地');
   // 再次采用同一份（序号不再更大）：不变
   ok(!L.adoptMeta(cloudNewer) && L.meta.spores === 447, '云 2：同一份云端存档被采用了两次');
 
   // 3) 云端已经是 v3（别的设备转换好上传的）：直接采用，不再退还
-  const cloudV3 = { ...JSON.parse(store[KEY]), seq: 50, spores: 999 };
+  const cloudV3 = { ...JSON.parse(store['mushroom_supremacy_v3']), seq: 50, spores: 999 };
   ok(L.adoptMeta(cloudV3) && L.meta.spores === 999 && L.meta.seq === 50, '云 3：采用已转换的云端存档时又退还了');
 
   // 4) 两台设备：A 先转换上传；B 本地旧存档自己转换。两边都只带一次补偿，孢子不相加

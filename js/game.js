@@ -143,7 +143,7 @@ export const UPGRADES = [
   { id: 't_bind', name: '缠绕菇', desc: '解锁地上菇：缠绕菇，缠住 2.2 格内 1 个敌人，每秒吸 3 血。再学一级：每株多缠 1 个，能定住更大的怪', max: 3, minLv: 3, apply: P => { P.towers.bind = true; P.bindLv = (P.bindLv || 0) + 1; },
     bio: '节丛孢菌会用菌丝圈套住路过的线虫，再把它消化掉' },
   { id: 'tw_dmg', name: '孢子强化', desc: '孢子射手、毒雾菇、缠绕菇、陷阱菇和本体攻击的伤害 +15%', max: 5, req: hasDamager, apply: P => { P.dmgMul += 0.15; } },
-  { id: 'tw_speed', name: '快速成熟', desc: '孢子射手、致幻菇、本体孢弹的攻击速度 +10%；毒雾菇、缠绕菇的每秒伤害 +10%', max: 4, req: hasFast, apply: P => { P.spdMul *= 1.1; } },
+  { id: 'tw_speed', name: '快速成熟', desc: '孢子射手、致幻菇、本体孢弹的攻击速度 +10%；毒雾菇、缠绕菇的每秒伤害 +5%', max: 4, req: hasFast, apply: P => { P.spdMul *= 1.1; P.dotSpd = (P.dotSpd || 1) * 1.05; } },
   { id: 'tw_range', name: '高菌柄', desc: '孢子射手射程 +0.6 格，毒雾菇、致幻菇范围 +0.3 格', max: 3, req: hasRanged, apply: P => { P.rangeAdd += 0.6; } },
   // 防御
   { id: 't_glow', name: '光菇', desc: '解锁地上菇：光菇，生命 140、减伤 30%，吸引 5 格内的敌人来打它', max: 1, minLv: 3, apply: P => { P.towers.glow = true; },
@@ -263,7 +263,7 @@ export const EVOS = [
   [
     { id: 'undying', name: '不朽菌核', desc: '菌核每关可以触发 2 次：受到致命伤害时恢复到 40% 生命', apply: P => { P.sclerotium = true; P.scleroMax = 2; } },
     { id: 'heart', name: '森林之心', desc: '食物换养分 +50%，种菇和进化的消耗 -30%', apply: P => { P.nutriMul += 0.5; P.costMul *= 0.7; } },
-    { id: 'overlord', name: '真菌霸主', desc: '进攻菇和本体孢弹攻速 +30%（毒雾菇、缠绕菇是每秒伤害 +30%），本体获得孢弹（已有则伤害 8 → 16）', apply: P => { P.spdMul *= 1.3; P.coreGun = (P.coreGun || 0) + 1; } },
+    { id: 'overlord', name: '真菌霸主', desc: '进攻菇和本体孢弹攻速 +30%（毒雾菇、缠绕菇是每秒伤害 +15%），本体获得孢弹（已有则伤害 8 → 16）', apply: P => { P.spdMul *= 1.3; P.dotSpd = (P.dotSpd || 1) * 1.15; P.coreGun = (P.coreGun || 0) + 1; } },
   ],
 ];
 export function evoOptions() { return EVOS[G.P.evo.length] || []; }
@@ -282,15 +282,15 @@ export function chooseEvo(e) {
 const n1s = v => { const r = Math.round(v * 10) / 10; return Number.isInteger(r) ? String(r) : r.toFixed(1); };
 const ROOT_TEXT = ['', '最小的怪（林间小鬼、蕈甲）会被定住，其余只减速', '甲虫、刃螳螂这样的中型怪及更小的会被定住，其余只减速', '史莱姆、甲虫王这样的大怪及更小的都会被定住', '除 Boss 以外的怪都会被定住'];
 export function shroomDesc(s, P) {
-  const tt = TT[s.type], lv = s.lv || 1, lvMul = 1 + 0.4 * (lv - 1), dm = P.dmgMul || 1, sp = P.spdMul || 1;
+  const tt = TT[s.type], lv = s.lv || 1, lvMul = 1 + 0.4 * (lv - 1), dm = P.dmgMul || 1, sp = P.spdMul || 1, ds = P.dotSpd || 1; // ds：毒雾、缠绕吃攻速的部分（系数减半）
   switch (s.type) {
     case 'receiver': return '收食物的小站：菌丝吃到的东西送到最近的蘑菇就算数' + (lv >= 2 ? `；照亮范围 +${n1s(1.5 * (lv - 1))} 格` : '') + (lv >= 3 ? '，每秒自己产生 0.4 养分' : '');
     case 'shooter': return `每 ${n1s(tt.cd / sp)} 秒向 ${n1s(rangeOf('shooter', P, lv))} 格内最近的${lv >= 3 ? ' 2 个' : ''}敌人喷孢子，伤害 ${n1s(tt.dmg * lvMul * (P.shotMul || 1) * dm)}`;
-    case 'fog': return `每 2 秒放一次毒雾：${n1s(rangeOf('fog', P, lv))} 格内的敌人中毒，每秒掉 ${n1s(tt.dps * lvMul * dm * (P.poisonMul || 1) * (1 + 0.5 * P.el.poison) * sp)} 血` + (lv >= 3 ? '，还减速 2 秒' : '');
+    case 'fog': return `每 2 秒放一次毒雾：${n1s(rangeOf('fog', P, lv))} 格内的敌人中毒，每秒掉 ${n1s(tt.dps * lvMul * dm * (P.poisonMul || 1) * (1 + 0.5 * P.el.poison) * ds)} 血` + (lv >= 3 ? '，还减速 2 秒' : '');
     case 'halluc': return `让 ${n1s(rangeOf('halluc', P, lv))} 格内${lv >= 3 ? '所有' : lv === 2 ? '最近的 2 个' : '最近的 1 个'}敌人迷失方向乱走 ${lv >= 3 ? 6 : 3} 秒，冷却 ${n1s(tt.cd * (P.hazeCd || 1) / sp)} 秒（对 Boss 无效）`;
     case 'bind': {
       const power = Math.min(4, P.bindLv + (lv >= 3 ? 1 : 0) + (P.gripLv || 0)), hold = P.bindLv + (lv - 1) + (P.gripLv || 0);
-      return `缠住 ${n1s(rangeOf('bind', P, lv))} 格内 ${hold} 个敌人（Boss 除外），每秒掉 ${n1s(tt.dps * lvMul * (P.bindMul || 1) * dm * sp)} 血；${ROOT_TEXT[Math.max(1, power)]}`;
+      return `缠住 ${n1s(rangeOf('bind', P, lv))} 格内 ${hold} 个敌人（Boss 除外），每秒掉 ${n1s(tt.dps * lvMul * (P.bindMul || 1) * dm * ds)} 血；${ROOT_TEXT[Math.max(1, power)]}`;
     }
     case 'glow': return `生命 ${Math.round(s.maxHp)}、受到的伤害 -30%，把 ${n1s(tauntOf('glow', P, lv))} 格内的敌人吸引过来打它` + (lv >= 3 ? '；每秒给 3 格内的地上菇回 3 血' : '');
     case 'trap': return `埋着不会被攻击；敌人走到 1.1 格内就爆炸，${lv >= 3 ? '炸到 1.6 格内所有敌人' : '只炸这 1 个'}，伤害 ${n1s(tt.dmg * lvMul * (lv >= 3 ? 1.4 : 1) * (P.trapMul || 1) * dm)}，${n1s((lv >= 3 ? 5 : lv === 2 ? 9 : tt.rearm) * (P.trapCd || 1))} 秒后重新埋伏`;
@@ -359,7 +359,7 @@ function newP() {
     regen: rank('c_regen') * 0.05, armor: 0, transport: 3, nutriMul: 1, grab: 1,
     precise: false, maxSplit: 1, taken: {}, skills: [],
     towers: { receiver: true }, act: {}, el: { ice: 0, fire: 0, poison: 0, thunder: 0, light: 0, dark: 0 },
-    dmgMul: 1, spdMul: 1, rangeAdd: 0, towerHpMul: 1 + rank('s_tough') * 0.08, costMul: 1 - rank('p_spore') * 0.04, bindLv: 0,
+    dmgMul: 1, spdMul: 1, dotSpd: 1, rangeAdd: 0, towerHpMul: 1 + rank('s_tough') * 0.08, costMul: 1 - rank('p_spore') * 0.04, bindLv: 0,
     soilMul: 1 + rank('b_soil') * 0.1, bindMul: 1 + rank('h_bind') * 0.1, poisonMul: 1 + rank('h_poison') * 0.15,
     corpseMul: 1 + rank('h_corpse') * 0.1, mycoMul: 1 + rank('s_tree') * 0.15, fruitMul: 1 - rank('p_fruit') * 0.08,
     healMul: 1 + rank('c_heal') * 0.06, actCdMul: 1 - rank('c_smoke') * 0.06, slotBonus: rank('c_slot'),
@@ -1090,8 +1090,8 @@ function updateShrooms(dt) {
       if (s.cd > 0) continue;
       s.cd = tt.cd;
       let any = false;
-      // 攻速提高毒雾的每秒伤害（0.16.0 起）
-      const fr = rangeOf('fog', P, s.lv), fd = tt.dps * lvMul * P.dmgMul * P.poisonMul * (1 + 0.5 * P.el.poison) * P.spdMul;
+      // 攻速提高毒雾的每秒伤害（0.16.0 起，系数是射手的一半，记在 dotSpd）
+      const fr = rangeOf('fog', P, s.lv), fd = tt.dps * lvMul * P.dmgMul * P.poisonMul * (1 + 0.5 * P.el.poison) * (P.dotSpd || 1);
       inRange(s.x, s.y, fr, m => { any = true; m.poisonT = 2.5; m.poisonDps = Math.max(m.poisonDps || 0, fd); if (s.lv >= 3) m.slowT = Math.max(m.slowT || 0, 2); });
       for (const h of S.hives) if (h.alive && Math.hypot(h.x - s.x, h.y - s.y) < fr + 0.6) damageHive(h, fd * tt.cd);
       if (any) for (let i = 0; i < 14; i++) { const a = R() * 6.28, r = R() * (tt.range); S.parts.push({ x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r, vx: 0, vy: -0.2, life: 1, max: 1, col: '#86efac', size: 2 }); }
@@ -1111,7 +1111,7 @@ function updateShrooms(dt) {
       if (s.held.length < maxHold) inRange(s.x, s.y, br, m => { if (s.held.length < maxHold && !s.held.includes(m) && !MT[m.type].boss) s.held.push(m); });
       for (const m of s.held) {
         m.rootT = MT[m.type].tier <= power ? 0.3 : 0; m.slowT = Math.max(m.slowT || 0, 0.3);
-        damageMon(m, tt.dps * lvMul * P.bindMul * P.dmgMul * P.spdMul * dt, dt);
+        damageMon(m, tt.dps * lvMul * P.bindMul * P.dmgMul * (P.dotSpd || 1) * dt, dt);
       }
     } else if (s.type === 'trap') {
       if (!s.armed) { s.cd2 = (s.cd2 || 0) - dt; if (s.cd2 <= 0) s.armed = true; continue; }

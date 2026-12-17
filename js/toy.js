@@ -1,5 +1,6 @@
 // B站 Toy 平台接入：云存档（局外进度）、排行榜、分享、安全区
 // 不在 Toy 里（没有 window.toy）时全部静默跳过，游戏照常用本地存档
+import { TEST, CLOUD_PREFIX } from './env.js';
 const T = () => (typeof window !== 'undefined' && window.toy) || null;
 const supCache = {};
 export async function can(ability) {
@@ -26,6 +27,7 @@ async function once(fn) {
 const CHUNK = 900;
 export async function cloudSave(key, str) {
   if (!(await can('setCloudStorage'))) return false;
+  key = CLOUD_PREFIX + key; // 测试版用 test_ 开头的键，不碰正式云存档
   const parts = [];
   for (let i = 0; i < str.length; i += CHUNK) parts.push(str.slice(i, i + CHUNK));
   const items = { [key + '_n']: String(parts.length) };
@@ -34,6 +36,7 @@ export async function cloudSave(key, str) {
 }
 export async function cloudLoad(key) {
   if (!(await can('getCloudStorage'))) return null;
+  key = CLOUD_PREFIX + key;
   try {
     const head = await once(() => T().getCloudStorage([key + '_n']));
     const n = +head[key + '_n'] || 0;
@@ -55,12 +58,14 @@ function pending() { try { return JSON.parse(localStorage.getItem(PENDING)) || {
 function setPending(p) { try { localStorage.setItem(PENDING, JSON.stringify(p)); } catch (e) { /* 忽略 */ } }
 // 记下要提交的成绩；先存本地，提交成功再清掉，失败的下次再补
 export function queueScore(kind, score) {
+  if (TEST) return Promise.resolve(false); // 测试版不提交排行榜
   const p = pending();
   p[kind] = Math.max(p[kind] ?? -Infinity, Math.round(score));
   setPending(p);
   return flushScores();
 }
 export async function flushScores() {
+  if (TEST) return false;
   if (!(await can('submitScore'))) return false;
   const p = pending();
   let ok = true;
