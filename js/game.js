@@ -1247,13 +1247,14 @@ function variantDeath(m) {
     if (m.food) m.food.thief = null;
   }
 }
-// 焦壳甲虫留下的火：持续烧断范围内的菌丝（不烧本体）
+// 焦壳甲虫留下的火：持续烧断范围内的菌丝（不烧本体和地上菇脚下那一段）
 function updateFires(dt) {
   const S = G.S, r = VARIANTS.scorch.fireR;
   if (!S.fires.length) return;
   for (const f of S.fires) {
     f.t -= dt;
-    for (let q = nearestNode(f.x, f.y, r, z => z.i !== 0); q; q = nearestNode(f.x, f.y, r, z => z.i !== 0)) killNode(q, 'fire');
+    const burnable = z => z.i !== 0 && !(z.shroom && z.shroom.alive); // 本体和地上菇脚下那一段不烧
+    for (let q = nearestNode(f.x, f.y, r, burnable); q; q = nearestNode(f.x, f.y, r, burnable)) killNode(q, 'fire');
     if (R() < 0.6) S.parts.push({ x: f.x + (R() - 0.5) * r * 1.6, y: f.y + (R() - 0.5) * r * 1.2, vx: 0, vy: -0.9, life: 0.5, max: 0.5, col: R() < 0.5 ? '#fb923c' : '#fde047', size: 2 });
   }
   S.fires = S.fires.filter(f => f.t > 0);
@@ -2497,4 +2498,4 @@ function zoomAt(z, sx, sy) {
 
 export { STAGE_COUNT };
 // 调试和自动检查用（地址加 ?debug 时可从 window.__game 访问）
-export const __season = { dryAt, frostSafe, makeVariant, spawnMonster, killMonster, hitMonster, damageMon, addFood, addNode, nearWater };
+export const __season = { addShroom, dryAt, frostSafe, makeVariant, spawnMonster, killMonster, hitMonster, damageMon, addFood, addNode, nearWater };

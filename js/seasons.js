@@ -94,7 +94,8 @@ export const VARIANTS = {
     kidNut: 0.15 },   // 小蕈甲尸体养分 = 蕈甲尸体 × 这个数（不计入击杀数）
   scorch: { id: 'scorch', season: 'summer', base: 'fbeetle', name: '焦壳甲虫', from: 4, anim: 'fbeetle_scorch_anim', ramp: [[30, 20, 18], [255, 140, 50]],
     fireT: 3,         // 死后原地烧几秒
-    fireR: 1,         // 烧断几格内的菌丝（本体那一格不烧）
+    fireR: 0.6,       // 烧断脚下几格内的菌丝（本体和地上菇脚下的节点不烧）
+    firstMax: 1,      // 第一年每波最多几只（其余变种按 VARIANT_SHARE.firstMax）
     wetR: 2 },        // 离水几格内点不着
   thief: { id: 'thief', season: 'autumn', base: 'ant', name: '搬粮小鬼', from: 5, anim: 'imp_thief_anim', ramp: [[90, 60, 10], [255, 225, 110]],
     first: 60,        // 第一只在第几秒来
@@ -117,8 +118,8 @@ function variantTexts(v) {
     help: `变种·孵化蕈甲（第 ${v.from} 关起）：死后分出 ${v.kids} 只小蕈甲（血量 ${Math.round(v.kidHp * 100)}%，不再分裂，小虫尸体养分很少、不算击杀数）。用毒雾菇、陷阱菇对付。`,
   };
   if (v.id === 'scorch') return {
-    tip: `新变种 · 焦壳甲虫（焦橙色、头上冒火）：死后原地烧 ${v.fireT} 秒，烧断 ${v.fireR} 格内的菌丝；离水 ${wetR} 格内点不着。克制：在菌网外围就把它打掉。`,
-    help: `变种·焦壳甲虫（第 ${v.from} 关起）：死后原地着火 ${v.fireT} 秒，烧断 ${v.fireR} 格内的菌丝（不伤本体），离水 ${wetR} 格内点不着。在菌网外围把它打掉。`,
+    tip: `新变种 · 焦壳甲虫（焦橙色、头上冒火）：死后原地烧 ${v.fireT} 秒，烧断脚下的菌丝；离水 ${wetR} 格内点不着。克制：在菌网外围就把它打掉。`,
+    help: `变种·焦壳甲虫（第 ${v.from} 关起）：死后原地着火 ${v.fireT} 秒，烧断脚下 ${v.fireR} 格内的菌丝（本体和地上菇脚下那一段不烧），离水 ${wetR} 格内点不着。在菌网外围把它打掉。`,
   };
   if (v.id === 'thief') return {
     tip: `新变种 · 搬粮小鬼（金黄色、背着口袋）：叼走地上还没被菌丝吃的食物往地图边跑，跑出去食物就没了；打死它食物掉回原地。同时最多 ${v.maxActive} 只。克制：缠绕菇、射手菇。`,
@@ -138,11 +139,11 @@ export function variantOf(i) {
   return { v, years: Math.floor(i / 8) - Math.floor((v.from - 1) / 8) };
 }
 // 一波虫潮里有 fb 只蕈甲时，换成变种的只数
-export function variantCount(fb, years) {
+export function variantCount(fb, years, firstMax) {
   if (!fb) return 0;
   const S = VARIANT_SHARE, share = Math.min(S.max, S.first + S.perYear * years);
   let c = Math.round(fb * share);
-  c = years === 0 ? Math.min(S.firstMax, Math.max(S.firstMin, c)) : Math.max(1, c);
+  c = years === 0 ? Math.min(firstMax || S.firstMax, Math.max(S.firstMin, c)) : Math.max(1, c);
   return Math.min(fb, c);
 }
 
@@ -186,7 +187,7 @@ export function applySeason(cfg, i) {
   for (const k of ['ant0', 'beetle0', 'slug0', 'antMax', 'beetleMax', 'slugMax']) sp[k] = scaleCount(sp[k], sm.countMul);
   const va = variantOf(i);
   if (va && va.v.base === 'fbeetle') {
-    for (const e of ev) if (e.type === 'wave') { const c = variantCount(e.fb, va.years); if (c) { e.fb -= c; e.v = va.v.id; e.vc = c; } }
+    for (const e of ev) if (e.type === 'wave') { const c = variantCount(e.fb, va.years, va.v.firstMax); if (c) { e.fb -= c; e.v = va.v.id; e.vc = c; } }
   } else if (va && va.v.id === 'thief') {
     const v = va.v;
     cfg.thief = { first: v.first, every: Math.max(v.everyMin, v.every - v.everyCut * va.years), max: v.maxActive };
