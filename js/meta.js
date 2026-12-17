@@ -2,7 +2,7 @@
 const KEY = 'mushroom_supremacy_v1';
 const META_VERSION = 2;
 
-// 天赋树：5 系，每系 3 层；在本系累计投入达到 TIER_REQ 才解锁下一层
+// 天赋树：5 系，每系 3 层；在本系累计投入达到 tierReq(系, 层) 才解锁下一层
 export const BRANCHES = [
   { id: 'base', name: '基础' },
   { id: 'hunt', name: '进攻' },
@@ -10,7 +10,11 @@ export const BRANCHES = [
   { id: 'spore', name: '元素' },
   { id: 'sustain', name: '防御' },
 ];
+// 默认门槛 0 / 150 / 500；元素系前两层全点满只有 491，第 3 层单独降到 300
+// （tools/check_talent_tiers.mjs 会检查每一层都够得着）
 export const TIER_REQ = [0, 150, 500];
+export const BRANCH_TIER_REQ = { spore: [0, 150, 300] };
+export function tierReq(branch, tier) { return (BRANCH_TIER_REQ[branch] || TIER_REQ)[tier]; }
 
 export const TALENTS = [
   // 基础
@@ -95,7 +99,7 @@ export function resetMeta() {
 
 export function rank(id) { return meta.talents[id] || 0; }
 export function branchSpent(b) { return meta.spent[b] || 0; }
-export function tierOpen(t) { return branchSpent(t.branch) >= TIER_REQ[t.tier]; }
+export function tierOpen(t) { return branchSpent(t.branch) >= tierReq(t.branch, t.tier); }
 
 export function buyTalent(id) {
   const t = TALENTS.find(x => x.id === id);
