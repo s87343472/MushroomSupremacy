@@ -61,8 +61,8 @@ export const LOOK = {
 const pct = m => Math.round(Math.abs(m - 1) * 100) + '%';
 const half = m => m === 0.5 ? '减半' : '只剩 ' + Math.round(m * 100) + '%';
 const more = m => (m >= 1 ? '+' : '-') + pct(m);
-function texts(id) {
-  const r = { ...NEUTRAL, ...SEASONS[id].rules };
+function texts(id, rules) {
+  const r = rules || { ...NEUTRAL, ...SEASONS[id].rules };
   if (id === 'spring') return {
     tip: `春：雨更勤（${r.rainGap[0]}~${r.rainGap[1]} 秒一场）、没有干旱；虫巢放虫快 ${pct(r.hatchMul)}，怪物血量 ${more(r.hpMul)}。建议：趁雨多铺菌丝抢地盘。`,
     help: `雨更勤，雨停后 ${r.rainGap[0]}~${r.rainGap[1]} 秒又会下（平时 ${NEUTRAL.rainGap[0]}~${NEUTRAL.rainGap[1]} 秒），下雨时菌丝长得快、不容易被发现；没有干旱。虫巢放虫快 ${pct(r.hatchMul)}，怪物血量 ${more(r.hpMul)}。`,
@@ -82,6 +82,8 @@ function texts(id) {
   };
 }
 for (const id of SEASON_ORDER) Object.assign(SEASONS[id], texts(id));
+// 按某一关实际用的规则生成说明（第 15 关起冬季数值不同）
+export function seasonTip(id, rules) { return texts(id, rules).tip; }
 
 // ---------- 第二批：四季怪物变种 ----------
 // 现有怪换色（按亮度映射到 ramp 的深色→浅色，TapTap 版用同样算法预先烘好的贴图）+ 一个小标记 + 一个新行为。只在本季、第 from 关起出现。
@@ -175,8 +177,10 @@ export const LATE = {
   graceHive: false,         // 潜伏期里虫巢不放虫（原来每次放 1 只，攒到潜伏期结束一起冲过来，第 15 关起常常一下顶到 120 只）
   specialFrom: 25, specialAdd: 1, // 第 25 关起每波的火甲虫、雷角甲、腐蚀史莱姆、刃螳螂各 +1
   eliteFrom: 25, eliteAt: 0.45,   // 第 25 关起非 Boss 关多一只精英（在关卡时长 45% 处）
+  winterHpMul: 1.1, winterFoodMul: 0.75, // 第 15 关起冬季：怪物血量 +10%（原 +25%）、食物少 25%（原 40%）
+  bossFrom: 30, bossHpMul: 0.85,         // 第 30 关起 Boss 血量 ×0.85
 };
-LATE.help = `第 ${LATE.from} 关起，怪物强度每关只加 ${LATE.slope}（原来 0.13），潜伏期里虫巢不再攒虫；第 ${LATE.specialFrom} 关起每波多一些会破坏菌丝的特殊怪，非 Boss 关多一只精英。`;
+LATE.help = `第 ${LATE.from} 关起，怪物强度每关只加 ${LATE.slope}（原来 0.13~0.15），潜伏期里虫巢不再攒虫；冬季怪物血量 +${Math.round((LATE.winterHpMul - 1) * 100)}%、食物少 ${Math.round((1 - LATE.winterFoodMul) * 100)}%（前面的冬季是 +25%、少 40%）。第 ${LATE.specialFrom} 关起每波多一些会破坏菌丝的特殊怪，非 Boss 关多一只精英；第 ${LATE.bossFrom} 关起 Boss 血量 ×${LATE.bossHpMul}。`;
 export function lateDiff(i) { return +(LATE.diff0 + (i - 13) * LATE.slope).toFixed(4); }
 
 // 第 i 关的极端天气：返回 { x, years }，没有就返回 null
@@ -200,6 +204,7 @@ export function scaleCount(n, mul) { return mul === 1 || !n ? n : Math.max(1, Ma
 // 在原来的关卡配置上套季节规则（第 1 关只加外观字段，原有字段一个不动）
 export function applySeason(cfg, i) {
   const id = seasonOf(i), sm = seasonRules(i);
+  if (i + 1 >= LATE.from && id === 'winter') { sm.hpMul = LATE.winterHpMul; sm.foodMul = LATE.winterFoodMul; }
   cfg.season = id;
   cfg.sm = sm;
   if (i < 1) return cfg;
@@ -251,6 +256,7 @@ export function applySeason(cfg, i) {
   if (cfg.n >= LATE.from) {
     cfg.diff = lateDiff(i); cfg.hiveHp = 260 * cfg.diff;
     cfg.graceHive = LATE.graceHive;
+    if (cfg.n >= LATE.bossFrom) cfg.bossHpMul = LATE.bossHpMul;
     if (cfg.n >= LATE.specialFrom) for (const e of cfg.events) if (e.type === 'wave') for (const k of ['fire', 'thunder', 'acid', 'slash']) if (e[k]) e[k] += LATE.specialAdd;
     if (cfg.n >= LATE.eliteFrom && !cfg.boss) {
       cfg.events.push({ t: Math.round(cfg.dur * LATE.eliteAt), type: 'elite', kind: cfg.n % 2 ? 'beetleKing' : 'slugKing' });

@@ -4,7 +4,7 @@
 import { W, H, T, STAGE_COUNT, stageConfig, blocked, inMap, generate, findPath, paintTerrain, rng } from './world.js';
 import { IMG, ANIM, tintCap } from './sprites.js';
 import { rank } from './meta.js';
-import { SEASONS, LOOK, scaleCount, VARIANTS, rampPixel, EXTREME } from './seasons.js';
+import { SEASONS, LOOK, scaleCount, VARIANTS, rampPixel, EXTREME, seasonTip } from './seasons.js';
 
 export const hooks = { toast() {}, levelUp() {}, evolve() {}, stageClear() {}, end() {}, site() {}, sfx() {}, buzz() {}, select() {} };
 export const settings = { hiRes: true };
@@ -384,7 +384,7 @@ export function seasonInfo() {
   const S = G && G.S;
   if (!S) return null;
   const se = SEASONS[S.cfg.season], f = S.cfg.frosts && S.cfg.frosts[S.fi];
-  return { id: se.id, name: se.name, title: se.title, color: se.color, ink: se.ink, rules: S.cfg.n > 1, tip: se.tip + (S.cfg.n >= S.cfg.sm.fireFrom && se.tipHard ? se.tipHard : ''),
+  return { id: se.id, name: se.name, title: se.title, color: se.color, ink: se.ink, rules: S.cfg.n > 1, tip: seasonTip(se.id, S.cfg.sm) + (S.cfg.n >= S.cfg.sm.fireFrom && se.tipHard ? se.tipHard : ''),
     frost: S.frost, frostIn: S.snap ? S.snap.at - S.time : f != null ? f - S.time : null, frostWarn: S.cfg.sm.frostWarn,
     blizzard: S.blizzard, heat: S.drought > 0 && S.heat > 0 ? S.drought : 0, extreme: S.cfg.extreme ? EXTREME[se.id] : null };
 }
@@ -1086,7 +1086,7 @@ function spawnMonster(type, at, wave) {
   const key = mt.special || (mt.burn ? 'burner' : null);
   if (key) { G.seenSpecial = G.seenSpecial || {}; if (!G.seenSpecial[key]) { G.seenSpecial[key] = true; setTimeout(() => hooks.toast('新敌人 · ' + SPECIAL_TIP[key], 6), 2500); } }
   const core = S.core;
-  const hp = mt.hp * diff * S.cfg.sm.hpMul * (wave ? S.cfg.sm.waveHpMul : 1);
+  const hp = mt.hp * diff * S.cfg.sm.hpMul * (wave ? S.cfg.sm.waveHpMul : 1) * (mt.boss && S.cfg.bossHpMul ? S.cfg.bossHpMul : 1);
   const m = { baseHp: hp, type, x: 0, y: 0, hp, maxHp: hp, bite: mt.bite * (1 + (diff - 1) * 0.8), state: 'patrol', loop: null, li: 0, dir: R() < 0.5 ? 1 : -1,
     path: null, wait: 0, noticeT: R() * 0.5, anim: R() * 2, face: 1, stun: 0, target: null, biteT: 0, repath: 0 };
   // 词缀：第 3 关起部分怪物带疾行 / 厚甲 / 再生
