@@ -23,6 +23,8 @@ python3 -m http.server 8000
 
 然后打开 http://localhost:8000 。地址后面加 `?debug` 会把游戏对象挂到 `window.__game`，方便调试。
 
+改天赋数值后运行 `node tools/check_talent_tiers.mjs`，检查每一系每一层的解锁门槛都不超过前面各层全点满的总花费（元素系第 3 层门槛是 300，其他系 500）。
+
 打包上传：运行 `tools/pack.sh`，在 `dist/` 生成 zip。上架资料见 `docs/taptap.md`。版本号在 `js/version.js`。
 
 ## 代码结构

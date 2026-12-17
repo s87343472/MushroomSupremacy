@@ -2,7 +2,7 @@
 import { loadAssets, IMG } from './sprites.js';
 import { STAGE_COUNT, stageConfig } from './world.js';
 import * as toy from './toy.js';
-import { metaHooks, adoptMeta, meta, saveMeta, TALENTS, BRANCHES, TIER_REQ, talentCost, rank, buyTalent, branchSpent, tierOpen, resetMeta } from './meta.js';
+import { metaHooks, adoptMeta, meta, saveMeta, TALENTS, BRANCHES, tierReq, talentCost, rank, buyTalent, branchSpent, tierOpen, resetMeta } from './meta.js';
 import { VERSION, CHANGELOG } from './version.js';
 import { sfx, buzz, sfxState } from './sfx.js';
 import * as game from './game.js';
@@ -181,10 +181,11 @@ function renderTalents() {
   const list = $('talentList');
   list.innerHTML = `<p class="sub" style="text-align:left">本系已投入 <b>${branchSpent(talentTab)}</b> 孢子</p>`;
   for (let tier = 0; tier < 3; tier++) {
-    const open = branchSpent(talentTab) >= TIER_REQ[tier];
+    const req = tierReq(talentTab, tier);
+    const open = branchSpent(talentTab) >= req;
     const h = document.createElement('div');
     h.className = 'tierHead';
-    h.textContent = `第 ${tier + 1} 层` + (open ? '' : `（本系投入 ${TIER_REQ[tier]} 孢子后解锁）`);
+    h.textContent = `第 ${tier + 1} 层` + (open ? '' : `（本系投入 ${req} 孢子后解锁）`);
     list.appendChild(h);
     for (const t of TALENTS.filter(x => x.branch === talentTab && x.tier === tier)) {
       const r = rank(t.id);
