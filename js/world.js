@@ -46,7 +46,7 @@ export function stageConfig(i) {
   const n = i + 1;
   const dur = Math.min(600, 360 + 30 * Math.floor(i / 5)); // 6 分钟起，每 5 关 +0.5 分钟，最多 10 分钟
   // 数值方案 v4：前 5 关爬升快、潜伏期短；6~15 关每关 +0.15；15 关后与原曲线相同
-  const grace = i === 0 ? 150 : i <= 4 ? 75 : 90;       // 潜伏期（苟着起手更长）
+  const grace = i === 0 ? 150 : i <= 4 ? 75 : 90;       // 潜伏期（苟着、搅局起手更长）
   const diff = i <= 4 ? 1 + i * 0.4 : i <= 15 ? 2.6 + (i - 4) * 0.15 : 1 + 15 * 0.22 + (i - 15) * 0.13; // 怪物强度
   const boss = n % 5 === 0;
   const cap = (v, m) => Math.min(m, v);                 // 同屏数量上限，后期靠属性变强

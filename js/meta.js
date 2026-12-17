@@ -30,7 +30,7 @@ export const TALENTS = [
   // 孢射：孢子射手、陷阱菇、本体孢弹、元素孢子（“打中才算”）
   { id: 'k_shot', branch: 'hunt', tier: 0, name: '孢压', desc: '孢子射手和本体孢弹的伤害 +4%', max: 8, base: 15 },
   { id: 'k_trap', branch: 'hunt', tier: 0, name: '埋伏', desc: '陷阱菇伤害 +8%，重新埋伏的时间 -4%', max: 6, base: 15 },
-  { id: 'k_lamp', branch: 'hunt', tier: 1, name: '孢灯', desc: '地上菇照亮范围 +0.25 格（孢子射手只打照亮的敌人）', max: 4, base: 35 },
+  { id: 'k_lamp', branch: 'hunt', tier: 1, name: '孢灯', desc: '地上菇照亮范围 +0.25 格（看得更远，更早发现敌人和食物）', max: 4, base: 35 },
   { id: 'k_ember', branch: 'hunt', tier: 1, name: '余烬', desc: '灼烧和命中中毒的每秒伤害 +15%', max: 5, base: 35 },
   { id: 'h_luck', branch: 'hunt', tier: 1, name: '孢射直觉', desc: '升级三选一时，射手、陷阱、元素等孢射类能力出现的权重 +80%', max: 3, base: 40 },
   { id: 'h_start', branch: 'hunt', tier: 2, name: '天生猎手', desc: '开局就能种孢子射手（不占特性槽）；起手已有射手时改为开局多 35 养分', max: 1, base: 300 },

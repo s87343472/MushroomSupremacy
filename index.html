@@ -60,10 +60,17 @@
   .rk .sc { color: #bef264; font-weight: bold; }
   .tierHead { margin-top: 10px; font-size: 13px; color: #c4b5fd; }
   .talent.locked { opacity: .45; }
-  .strain { padding: 12px 0; border-bottom: 1px solid #1f5136; }
-  .strain h3 { margin: 0 0 4px; font-size: 17px; color: var(--amber); }
-  .strain h3 small { color: var(--muted); font-size: 13px; margin-left: 6px; }
+  /* 起手：紧凑一行（小图、名字、天生、开局按钮），点名字展开描述和自然界 */
+  .strain { padding: 8px 0; border-bottom: 1px solid #1f5136; }
+  .strain .row { display: flex; align-items: center; gap: 10px; }
+  .strain .row img { width: 44px; height: 44px; object-fit: contain; image-rendering: pixelated; flex: none; }
+  .strain .info { flex: 1; min-width: 0; cursor: pointer; }
+  .strain .row button { flex: none; width: auto; min-width: 64px; margin: 0; padding: 8px 12px; }
+  .strain h3 { margin: 0 0 2px; font-size: 16px; color: var(--amber); }
+  .strain h3 small { color: var(--muted); font-size: 12px; margin-left: 6px; }
   .strain p { margin: 3px 0; font-size: 13px; }
+  .strain .more { display: none; padding-left: 54px; }
+  .strain.open .more { display: block; }
   .strain .bio { color: #86efac; font-size: 12px; }
   .strain .skills { color: #c4b5fd; font-size: 12px; }
   .strain button { width: 100%; margin-top: 8px; }
@@ -292,7 +299,7 @@
     <p><b>菌丝在地下</b>：从蘑菇上按住往外拖，放出菌丝，每放一根花 6 点生命（“节约分裂”能减少；学了“精准生长”后按长度算，短的更省）。菌丝碰到浆果、腐木、尸体会自动吃。怪物看不见地下的菌丝。</p>
     <p><b>菌丝会结网</b>：两根菌丝碰到一起会在交汇处融合成结点（发亮的小点），营养会走网里最近的路回到蘑菇，网织得越密越不怕被切断。菌丝附近 1 格内的食物会被细须扒拉过来，但细须吃东西的速度只有菌丝直接碰到的 50%，每远 1 格再 -10%，想吃得快还是要把菌丝长过去。拖菌丝时如果松手在另一段菌丝、结点或蘑菇上，就会直接长过去接上（预览线变青色）。</p>
     <p><b>经验和养分</b>：吃到的东西会变成光点，沿着菌丝运回蘑菇，送到了才给你经验和养分。经验满了就升级；养分是钱，用来种地上菇。离得远，就在食物旁种个小蘑菇，它也能收食物。</p>
-    <p><b>潜伏期</b>：每关开头一段时间怪物发现不了你（第 1 关 2 分半，“苟着”起手 4 分钟）。趁这时候发展、升级、布防。</p>
+    <p><b>潜伏期</b>：每关开头一段时间怪物发现不了你（第 1 关 2 分半，“苟着”起手 4 分钟，“搅局”起手 3 分钟）。趁这时候发展、升级、布防。</p>
     <p><b>虫巢</b>：每片森林里有几个虫巢，开局 1 分钟后会定时放出一小批虫子满地图找你。菌丝伤不了虫巢，要靠孢子射手等进攻菇去打。摧毁全部虫巢就能提前占领这片森林。</p>
     <p><b>进化</b>：本体在 6、12、18 级时可以三选一进化。点一下种好的地上菇，可以花养分把它升到 2 级、3 级，3 级有特殊能力；也能铲掉返还一半养分。</p>
     <p><b>特殊能力</b>：甲壳、露珠护盾等 8 种，只有打倒精英怪和 Boss 才会掉落，每次给一个还没有的。</p>

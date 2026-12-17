@@ -206,26 +206,32 @@ const TAG_OF = {
 };
 export function tagOf(id) { return TAG_OF[id]; }
 export function isSpecial(id) { return !COMMON.has(id); }
-export function slotsUsed(P) { return Object.keys(P.taken).filter(isSpecial).length; }
+export function slotsUsed(P) { return Object.keys(P.taken).filter(id => isSpecial(id) && !(P.freeSlots && P.freeSlots[id])).length; }
 export function slotMax(P) { return SLOT_MAX + (P.slotBonus || 0); }
 
 // 起手流派：只决定起点，之后什么都能学
 export const STRAINS = [
-  { id: 'hide', name: '苟着', fungus: '松露', tag: 'eco',
+  { id: 'hide', name: '苟着', fungus: '松露', tag: 'eco', icon: 'mushroom_player',
     desc: '潜伏期更长，地上的蘑菇更难被发现。前期专心发展，适合新手。',
     trait: '天生：潜伏期第 1 关 4 分钟（其余关多 45 秒），隐蔽 +20%，自带“隐匿”技能',
     bio: '松露一辈子长在地下，只有成熟时的气味才会引来动物。',
     apply: P => { P.stealth += 0.2; P.graceBonus = 90; P.act.hide = 1; P.taken.k_hide = 1; } },
-  { id: 'brute', name: '莽夫', fungus: '水玉霉', tag: 'attack',
+  { id: 'brute', name: '莽夫', fungus: '水玉霉', tag: 'attack', icon: 'sh_shooter',
     desc: '开局就能种孢子射手，正面硬刚。',
     trait: '天生：解锁孢子射手，开局多 40 养分，生命上限 +15',
     bio: '水玉霉能把孢子囊像炮弹一样射出两米多远。',
     apply: P => { P.towers.shooter = true; P.taken.t_shooter = 1; P.nutri += 40; P.maxHp += 15; } },
-  { id: 'healer', name: '奶妈', fungus: '蜜环菌', tag: 'eco',
+  { id: 'healer', name: '奶妈', fungus: '蜜环菌', tag: 'eco', icon: 'sh_glow',
     desc: '和树木共生、扎根回血，越拖越稳。',
-    trait: '天生：菌根共生 1 级，土壤回血翻倍，自带“快速回血”技能',
+    trait: '天生：菌根共生 1 级，土壤回血翻倍，自带“快速回血”技能（两项天生能力只占 1 个特性槽）',
     bio: '蜜环菌是地球上最大的生物之一，一株能在地下蔓延近 10 平方公里。',
-    apply: P => { P.myco = 1; P.taken.myco = 1; P.soilHeal = 2; P.act.heal = 1; P.taken.k_heal = 1; } },
+    // 天生两项，快速回血不占特性槽，和其他起手一样只占 1 个
+    apply: P => { P.myco = 1; P.taken.myco = 1; P.soilHeal = 2; P.act.heal = 1; P.taken.k_heal = 1; P.freeSlots = { k_heal: true }; } },
+  { id: 'mire', name: '搅局', fungus: '毒蝇伞', tag: 'attack', icon: 'sh_fog',
+    desc: '开局就能种毒雾菇，用毒雾把一群敌人慢慢磨死；之后多拿缠绕菇、致幻菇，让敌人被缠住、迷了路，正好泡在毒里。',
+    trait: '天生：解锁毒雾菇，开局多 35 养分，潜伏期第 1 关多 30 秒（其余关多 15 秒）',
+    bio: '毒蝇伞红盖白点，含有让动物神志不清的毒素；过去人们把它泡在牛奶里毒苍蝇，所以叫“毒蝇伞”。',
+    apply: P => { P.towers.fog = true; P.taken.t_fog = 1; P.nutri += 35; P.graceBonus = 30; } },
 ];
 
 // 吃特定食物有概率得到的特殊能力
@@ -272,6 +278,26 @@ export function chooseEvo(e) {
 }
 
 // ---------- 地上菇进化：每个 2 级、3 级 ----------
+// 选中地上菇时面板里的说明：按这株菇的等级和你现在的加成算出实际数值（原来 2、3 级仍显示 1 级的文字）
+const n1s = v => { const r = Math.round(v * 10) / 10; return Number.isInteger(r) ? String(r) : r.toFixed(1); };
+const ROOT_TEXT = ['', '最小的怪（林间小鬼、蕈甲）会被定住，其余只减速', '甲虫、刃螳螂这样的中型怪及更小的会被定住，其余只减速', '史莱姆、甲虫王这样的大怪及更小的都会被定住', '除 Boss 以外的怪都会被定住'];
+export function shroomDesc(s, P) {
+  const tt = TT[s.type], lv = s.lv || 1, lvMul = 1 + 0.4 * (lv - 1), dm = P.dmgMul || 1, sp = P.spdMul || 1;
+  switch (s.type) {
+    case 'receiver': return '收食物的小站：菌丝吃到的东西送到最近的蘑菇就算数' + (lv >= 2 ? `；照亮范围 +${n1s(1.5 * (lv - 1))} 格` : '') + (lv >= 3 ? '，每秒自己产生 0.4 养分' : '');
+    case 'shooter': return `每 ${n1s(tt.cd / sp)} 秒向 ${n1s(rangeOf('shooter', P, lv))} 格内最近的${lv >= 3 ? ' 2 个' : ''}敌人喷孢子，伤害 ${n1s(tt.dmg * lvMul * (P.shotMul || 1) * dm)}`;
+    case 'fog': return `每 2 秒放一次毒雾：${n1s(rangeOf('fog', P, lv))} 格内的敌人中毒，每秒掉 ${n1s(tt.dps * lvMul * dm * (P.poisonMul || 1) * (1 + 0.5 * P.el.poison) * sp)} 血` + (lv >= 3 ? '，还减速 2 秒' : '');
+    case 'halluc': return `让 ${n1s(rangeOf('halluc', P, lv))} 格内${lv >= 3 ? '所有' : lv === 2 ? '最近的 2 个' : '最近的 1 个'}敌人迷失方向乱走 ${lv >= 3 ? 6 : 3} 秒，冷却 ${n1s(tt.cd * (P.hazeCd || 1) / sp)} 秒（对 Boss 无效）`;
+    case 'bind': {
+      const power = Math.min(4, P.bindLv + (lv >= 3 ? 1 : 0) + (P.gripLv || 0)), hold = P.bindLv + (lv - 1) + (P.gripLv || 0);
+      return `缠住 ${n1s(rangeOf('bind', P, lv))} 格内 ${hold} 个敌人（Boss 除外），每秒掉 ${n1s(tt.dps * lvMul * (P.bindMul || 1) * dm * sp)} 血；${ROOT_TEXT[Math.max(1, power)]}`;
+    }
+    case 'glow': return `生命 ${Math.round(s.maxHp)}、受到的伤害 -30%，把 ${n1s(tauntOf('glow', P, lv))} 格内的敌人吸引过来打它` + (lv >= 3 ? '；每秒给 3 格内的地上菇回 3 血' : '');
+    case 'trap': return `埋着不会被攻击；敌人走到 1.1 格内就爆炸，${lv >= 3 ? '炸到 1.6 格内所有敌人' : '只炸这 1 个'}，伤害 ${n1s(tt.dmg * lvMul * (lv >= 3 ? 1.4 : 1) * (P.trapMul || 1) * dm)}，${n1s((lv >= 3 ? 5 : lv === 2 ? 9 : tt.rearm) * (P.trapCd || 1))} 秒后重新埋伏`;
+  }
+  return tt.desc;
+}
+
 export const SHROOM_EVO = {
   // 每升 1 级：生命 +50%，伤害 +40%，射程/范围 +0.5 格（下面写的是各自的具体效果）
   receiver: ['生命 +50%，照亮范围 +1.5 格', '照亮范围再 +1.5 格，每秒自己产生 0.4 养分'],
@@ -759,7 +785,11 @@ function computeLight() {
   const sg = P.sight + (S.blizzard > 0 ? EXTREME.winter.sight : 0); // 暴风雪：菌丝和本体的视野变小
   for (const n of S.nodes) if (live(n)) mark(n.x, n.y, Math.max(1, n.i === 0 ? sg + 1.5 : sg));
   // 地上菇自身的照明不受暴风雪影响（否则射手打不到 1 格外的怪），暴风雪只缩小菌丝和本体的视野
-  for (const s of S.shrooms) if (s.alive) mark(s.x, s.y, (s.type === 'glow' ? 4 + P.el.light : P.sight + 0.5 + P.el.light) + (s.type === 'receiver' ? (s.lv - 1) * 1.5 : 0) + (P.lampAdd || 0));
+  for (const s of S.shrooms) if (s.alive) {
+    let r = (s.type === 'glow' ? 4 + P.el.light : P.sight + 0.5 + P.el.light) + (s.type === 'receiver' ? (s.lv - 1) * 1.5 : 0) + (P.lampAdd || 0);
+    if (s.type === 'shooter') r = Math.max(r, rangeOf('shooter', P, s.lv)); // B3：射手至少照亮自己的射程（射手只打照亮的敌人）
+    mark(s.x, s.y, r);
+  }
   if (P.evo.includes('giant')) mark(S.core.x, S.core.y, Math.max(1, sg + 1.5));
   for (const f of S.foods) if (S.lit[Math.floor(f.y) * W + Math.floor(f.x)]) f.seen = true;
   if (newTiles && S.phase === 'play') gainExp(newTiles * 0.05);
@@ -896,6 +926,7 @@ function grantSkill(id) {
   s.apply(P);
   P.skillIds.push(id);
   P.skills.push(s.name);
+  if (G.S) G.S.lightDirty = true; // 复眼加射程，射手照明跟着变
   hooks.toast('获得特殊能力：' + s.name + '（' + s.desc + '）', 4);
 }
 

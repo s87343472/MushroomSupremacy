@@ -273,14 +273,19 @@ function openStrains() {
 function renderStrains() {
   const list = $('strainList');
   list.innerHTML = '';
+  // 紧凑一行：小图、名字和天生能力、开局按钮；点名字展开描述和自然界（同一时间只展开一个）
   for (const st of game.STRAINS) {
     const div = document.createElement('div');
     div.className = 'strain';
-    div.innerHTML = `<h3>${st.name}<small>${st.fungus} · 偏${game.TAGS[st.tag]}</small></h3><p>${st.desc}</p><p>${st.trait}</p><p class="bio">自然界：${st.bio}</p>`;
+    const im = IMG[st.icon];
+    const src = im ? (im.toDataURL ? im.toDataURL() : im.src) : '';
+    div.innerHTML = `<div class="row"><img alt="" src="${src}"><div class="info"><h3>${st.name}<small>${st.fungus} · 偏${game.TAGS[st.tag]}</small></h3><p>${st.trait}</p></div></div>` +
+      `<div class="more"><p>${st.desc}</p><p class="bio">自然界：${st.bio}</p></div>`;
     const b = document.createElement('button');
-    b.className = 'main'; b.textContent = '以「' + st.name + '」开局';
+    b.className = 'main'; b.textContent = '开局';
     b.onclick = () => startRun(st.id);
-    div.appendChild(b);
+    div.querySelector('.row').appendChild(b);
+    div.querySelector('.info').onclick = () => { const was = div.classList.contains('open'); list.querySelectorAll('.strain.open').forEach(x => x.classList.remove('open')); if (!was) div.classList.add('open'); };
     list.appendChild(div);
   }
 }
@@ -490,7 +495,7 @@ function renderShroomPanel() {
   if (!iconCache[s.type]) iconCache[s.type] = im.toDataURL ? im.toDataURL() : im.src;
   $('spIcon').src = iconCache[s.type];
   $('spName').textContent = `${tt.name} Lv${s.lv}`;
-  $('spHp').textContent = `生命 ${Math.ceil(s.hp)} / ${Math.round(s.maxHp)} · ${tt.desc}`;
+  $('spHp').textContent = `生命 ${Math.ceil(s.hp)} / ${Math.round(s.maxHp)} · ${game.shroomDesc(s, game.G.P)}`;
   if (evo && s.lv < 3) {
     $('spNext').textContent = `进化到 ${s.lv + 1} 级：${evo[s.lv - 1]}`;
     $('spEvo').textContent = `进化（${game.evolveCost(s)} 养分）`;

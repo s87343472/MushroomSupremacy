@@ -35,6 +35,7 @@ function newGame(strain, talents = {}, stage = 0) {
   if (stage) g.startStage(stage);
   g.rootAt(0);
   g.G.S.grace = 1e9;
+  g.G.S.monsters.length = 0; // 清掉开局刷的怪（否则雷鸣弹射可能弹到它们）
   return g.G;
 }
 function plant(type, dx, dy) { const S = g.G.S; return X.addShroom(type, X.addNode(S.core.x + dx, S.core.y + dy, 0), true); }
@@ -107,7 +108,7 @@ step('A6', () => {
   only({});
   const textOk = U('tw_speed').desc.includes('致幻') && U('e_fire').desc.includes('陷阱');
   let full = true;
-  for (const st of ['hide', 'brute', 'healer']) {
+  for (const st of g.STRAINS.map(x => x.id)) { // 全部起手（0.16.0 起有 4 个）
     const G = newGame(st);
     for (let lv = 1; lv <= 6; lv++) { G.P.level = lv; for (let i = 0; i < 30; i++) { G.offerN = 0; if (g.pickUpgrades(3).length < 3) full = false; } }
   }

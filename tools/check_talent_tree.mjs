@@ -45,15 +45,23 @@ step('埋伏', () => {
   check('埋伏', near(lost(m), 42) && near(s.cd2, 9.6, 0.15), `陷阱伤害 ${f3(lost(m))}（应 42），重埋 ${f3(s.cd2)}（应 9.6）`);
 });
 step('孢灯', () => {
-  const hits = lamp => {
-    newGame('brute', { k_lamp: lamp });
-    const s = plant('shooter', 0, 3), m = mon('beetle', s.x + 3.8, s.y + 0.01);
-    X.computeLight(); s.cd = 0;
-    simShrooms(1.5, [m]);
-    return lost(m);
+  // 地上菇照明 +0.25/级（看毒雾菇旁 3.8 格那一格亮不亮）
+  const lit = lamp => {
+    const G = newGame('hide', { k_lamp: lamp });
+    const f = plant('fog', 0, 3);
+    X.computeLight();
+    return !!G.S.lit[Math.floor(f.y) * 72 + Math.floor(f.x + 3.8)];
   };
-  const a = hits(0), b = hits(4);
-  check('孢灯', a === 0 && b > 0, `3.8 格外的怪：没有孢灯 ${f3(a)}，孢灯 4 级 ${f3(b)}`);
+  const a = lit(0), b = lit(4);
+  check('孢灯', a === false && b === true, `毒雾菇旁 3.8 格：没有孢灯 ${a}，孢灯 4 级 ${b}`);
+});
+step('B3', () => {
+  // 射手至少照亮自己的射程，3.8 格外的怪打得到（原来射手只照亮 3 格）
+  newGame('brute');
+  const s = plant('shooter', 0, 3), m = mon('beetle', s.x + 3.8, s.y + 0.01);
+  X.computeLight(); s.cd = 0;
+  simShrooms(1.5, [m]);
+  check('B3', lost(m) > 0, `3.8 格外的怪 1.5 秒伤害 ${f3(lost(m))}`);
 });
 step('余烬', () => {
   const G = newGame('brute', { k_ember: 2 });
