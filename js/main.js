@@ -9,10 +9,11 @@ import * as game from './game.js';
 import { previewLines } from './preview.js';
 import { startTutor, updateTutor } from './tutor.js';
 import { setupMoreGames } from './more.js';
-import { SEASONS } from './seasons.js';
+import { SEASONS, VARIANTS, SEASON_VARIANT } from './seasons.js';
 
 // 帮助页“四季”：文字直接取自季节数值表，保证和实际规则一致
 for (const el of document.querySelectorAll('[data-season-help]')) el.textContent = SEASONS[el.dataset.seasonHelp].help;
+for (const el of document.querySelectorAll('[data-variant-help]')) el.textContent = VARIANTS[SEASON_VARIANT[el.dataset.variantHelp]].help;
 
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle('hide', !on);

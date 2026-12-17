@@ -4,7 +4,7 @@
 import { W, H, T, STAGE_COUNT, stageConfig, blocked, inMap, generate, findPath, paintTerrain, rng } from './world.js';
 import { IMG, ANIM, tintCap } from './sprites.js';
 import { rank } from './meta.js';
-import { SEASONS, LOOK, scaleCount } from './seasons.js';
+import { SEASONS, LOOK, scaleCount, VARIANTS } from './seasons.js';
 
 export const hooks = { toast() {}, levelUp() {}, evolve() {}, stageClear() {}, end() {}, site() {}, sfx() {}, buzz() {}, select() {} };
 export const settings = { hiRes: true };
@@ -332,7 +332,7 @@ export function startStage(i) {
     strikes: [], acid: new Float32Array(W * H), acidTiles: new Set(), ei: 0, phaseI: -1, warned: false, drought: 0, moleLeft: 0, moleT: 0, moles: [], ping: null,
     cd: { hide: 0, fake: 0, decoy: 0, heal: 0 }, hideT: 0, fakeT: 0, healT: 0,
     lureT: 8, fruitT: 25, ringT: 30, rainT: cfg.sm.rainFirst[0] + Math.random() * (cfg.sm.rainFirst[1] - cfg.sm.rainFirst[0]), rain: 0, scleroUsed: false, deliverT: 0,
-    frost: 0, fi: 0, frostWarned: false, wet: cfg.sm.wetR ? wetMap(w.map, cfg.sm.wetR) : null,
+    frost: 0, fi: 0, frostWarned: false, fires: [], thiefT: cfg.thief ? cfg.thief.first : 0, wet: cfg.sm.wetR ? wetMap(w.map, cfg.sm.wetR) : null,
   };
   G.S = S;
   G.plantType = null;
@@ -932,7 +932,11 @@ function hitMonster(m, dmg, chain) {
   if (m.dead) return;
   if (P.el.light && (mt.elite || mt.boss)) dmg *= 1 + 0.4 * P.el.light;
   dmg *= P.dmgMul;
+  // 霜甲虫：带灼烧的命中直接破甲；否则这一下按半伤害算，并扣一次冰甲
+  if (m.armor > 0 && P.el.fire) breakArmor(m);
+  const armored = m.armor > 0;
   damageMon(m, dmg);
+  if (armored && !m.dead && --m.armor <= 0) breakArmor(m);
   if (P.el.dark) heal(dmg * 0.1 * P.el.dark);
   if (P.lifesteal) heal(dmg * P.lifesteal);
   if (P.el.ice) { m.slowT = 1.5 + 0.5 * P.el.ice; }
@@ -1081,7 +1085,7 @@ function spawnMonster(type, at, wave) {
   if (key) { G.seenSpecial = G.seenSpecial || {}; if (!G.seenSpecial[key]) { G.seenSpecial[key] = true; setTimeout(() => hooks.toast('新敌人 · ' + SPECIAL_TIP[key], 6), 2500); } }
   const core = S.core;
   const hp = mt.hp * diff * S.cfg.sm.hpMul * (wave ? S.cfg.sm.waveHpMul : 1);
-  const m = { type, x: 0, y: 0, hp, maxHp: hp, bite: mt.bite * (1 + (diff - 1) * 0.8), state: 'patrol', loop: null, li: 0, dir: R() < 0.5 ? 1 : -1,
+  const m = { baseHp: hp, type, x: 0, y: 0, hp, maxHp: hp, bite: mt.bite * (1 + (diff - 1) * 0.8), state: 'patrol', loop: null, li: 0, dir: R() < 0.5 ? 1 : -1,
     path: null, wait: 0, noticeT: R() * 0.5, anim: R() * 2, face: 1, stun: 0, target: null, biteT: 0, repath: 0 };
   // 词缀：第 3 关起部分怪物带疾行 / 厚甲 / 再生
   if (!mt.boss && S.cfg.n >= 3 && R() < 0.06 + 0.025 * S.cfg.n) { m.affix = ['fast', 'armor', 'regen'][Math.floor(R() * 3)]; m.hp *= 1.3; m.maxHp = m.hp; }
@@ -1165,6 +1169,7 @@ function goChase(m, s) {
 
 function damageMon(m, d) {
   if (m.affix === 'armor') d *= 0.6;
+  if (m.armor > 0) d *= VARIANTS.frost.armorMul;
   m.hp -= d;
   if (m.hp <= 0 && !m.dead) killMonster(m);
 }
@@ -1172,13 +1177,15 @@ function damageMon(m, d) {
 function killMonster(m) {
   const S = G.S, mt = MT[m.type];
   m.dead = true;
-  G.P.kills++;
+  if (m.v !== 'hatchling') G.P.kills++;
   burst(m.x, m.y, '#e0c0ff', 14);
+  variantDeath(m);
   hooks.sfx('kill');
   if (mt.elite || mt.boss) grantSkill('random');
   if (mt.boss) { G.bossDown = true; S.boss = null; }
-  S.foods.push({ type: 'corpse', spr: m.type + '_dead', name: mt.name + '尸体', x: m.x, y: m.y, nut: mt.nut, max: mt.nut, rate: 1.2, r: 0.6, anchor: -1, seen: true, sparkT: 0, buf: 0 });
-  if (G.P.cordyceps && !mt.boss) {
+  const cn = mt.nut * (m.nutMul || 1);
+  S.foods.push({ type: 'corpse', spr: m.type + '_dead', name: (m.v ? VARIANTS[m.v] ? VARIANTS[m.v].name : '小蕈甲' : mt.name) + '尸体', x: m.x, y: m.y, nut: cn, max: cn, rate: 1.2, r: 0.6, anchor: -1, seen: true, sparkT: 0, buf: 0 });
+  if (G.P.cordyceps && !mt.boss && m.v !== 'hatchling') {
     const tx = Math.floor(m.x), ty = Math.floor(m.y);
     if (inMap(tx, ty) && !blocked(S.map[ty * W + tx])) {
       const n = addNode(tx + 0.5, ty + 0.5, -1);
@@ -1192,6 +1199,120 @@ function killMonster(m) {
         else S.branches.push({ last: n.i, x: n.x, y: n.y, dx: (t.x - n.x) / d, dy: (t.y - n.y) / d, remain: d, acc: 0, target: t.i });
       }
     }
+  }
+}
+
+// ---------- 第二批：四季变种 ----------
+function variantTip(id) {
+  G.seenSpecial = G.seenSpecial || {};
+  if (G.seenSpecial['v_' + id]) return;
+  G.seenSpecial['v_' + id] = true;
+  setTimeout(() => hooks.toast(VARIANTS[id].tip, 7), 1500);
+}
+function makeVariant(m, id) {
+  m.v = id;
+  if (id === 'frost') m.armor = VARIANTS.frost.armor;
+  if (id === 'thief') { m.state = 'thief'; m.loop = null; m.path = null; m.carry = null; m.food = null; m.exit = null; }
+  variantTip(id);
+  return m;
+}
+function breakArmor(m) {
+  m.armor = 0;
+  for (let i = 0; i < 16; i++) { const a = R() * 6.28, sp = 0.8 + R() * 1.6; G.S.parts.push({ x: m.x, y: m.y - 0.4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.6, max: 0.6, col: i % 2 ? '#e0f2fe' : '#7dd3fc', size: 2 }); }
+  floater(m.x, m.y - 1.2, '破甲！', '#bae6fd', 1.2);
+}
+// 附近 r 格（方格）内有没有水
+function nearWater(x, y, r) {
+  const S = G.S, tx = Math.floor(x), ty = Math.floor(y);
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (inMap(tx + dx, ty + dy) && S.map[(ty + dy) * W + tx + dx] === T.WATER) return true;
+  return false;
+}
+function variantDeath(m) {
+  const S = G.S;
+  if (m.v === 'hatch') {
+    const V = VARIANTS.hatch;
+    for (let k = 0; k < V.kids; k++) {
+      const c = spawnMonster(m.type, { x: m.x + (k - 0.5) * 0.6, y: m.y - 0.6 });
+      if (!c) break; // 同屏上限
+      if (c.affix) c.affix = null;
+      c.v = 'hatchling'; c.hp = c.maxHp = m.baseHp * V.kidHp; c.nutMul = V.kidNut; c.size = V.kidSize;
+    }
+    burst(m.x, m.y, '#f9a8d4', 10);
+  } else if (m.v === 'scorch') {
+    const V = VARIANTS.scorch;
+    if (nearWater(m.x, m.y, V.wetR)) { for (let i = 0; i < 10; i++) S.parts.push({ x: m.x + (R() - 0.5) * 0.6, y: m.y - 0.2, vx: (R() - 0.5) * 0.4, vy: -0.6 - R() * 0.5, life: 0.9, max: 0.9, col: '#e2e8f0', size: 2 }); }
+    else S.fires.push({ x: m.x, y: m.y, t: V.fireT });
+  } else if (m.v === 'thief') {
+    if (m.carry) { const f = m.carry; f.x = m.x; f.y = m.y; f.anchor = -1; f.seen = true; f.thief = null; S.foods.push(f); m.carry = null; floater(m.x, m.y - 1, f.name + '掉回来了', '#fde68a', 1.5); }
+    if (m.food) m.food.thief = null;
+  }
+}
+// 焦壳甲虫留下的火：持续烧断范围内的菌丝（不烧本体）
+function updateFires(dt) {
+  const S = G.S, r = VARIANTS.scorch.fireR;
+  if (!S.fires.length) return;
+  for (const f of S.fires) {
+    f.t -= dt;
+    for (let q = nearestNode(f.x, f.y, r, z => z.i !== 0); q; q = nearestNode(f.x, f.y, r, z => z.i !== 0)) killNode(q, 'fire');
+    if (R() < 0.6) S.parts.push({ x: f.x + (R() - 0.5) * r * 1.6, y: f.y + (R() - 0.5) * r * 1.2, vx: 0, vy: -0.9, life: 0.5, max: 0.5, col: R() < 0.5 ? '#fb923c' : '#fde047', size: 2 });
+  }
+  S.fires = S.fires.filter(f => f.t > 0);
+}
+// 搬粮小鬼：按时间从地图边上来，同时最多 2 只
+function updateThiefSpawn(dt) {
+  const S = G.S, th = S.cfg.thief;
+  if (!th) return;
+  S.thiefT -= dt;
+  if (S.thiefT > 0) return;
+  S.thiefT = th.every;
+  if (S.monsters.filter(m => m.v === 'thief' && !m.dead).length >= th.max) return;
+  const m = spawnMonster('ant');
+  if (!m) return;
+  const p = edgeSpot(m.x, m.y);
+  if (p) { m.x = p[0]; m.y = p[1]; }
+  makeVariant(m, 'thief');
+}
+// 离 (x, y) 最近的地图边缘空地（贴着外圈密林）
+function edgeSpot(x, y) {
+  const S = G.S;
+  let best = null, bd = 1e9;
+  for (let k = 2; k < W - 2; k++) for (const [ex, ey] of [[2, k], [W - 3, k], [k, 2], [k, H - 3]]) {
+    if (blocked(S.map[ey * W + ex])) continue;
+    const d = Math.hypot(ex + 0.5 - x, ey + 0.5 - y);
+    if (d < bd) { bd = d; best = [ex + 0.5, ey + 0.5]; }
+  }
+  return best;
+}
+function stealable(f) { return !f.dead && f.nut > 0 && f.anchor < 0 && f.type !== 'bigLog' && f.spr !== 'bigLog' && (!f.thief || f.thief.dead); }
+function updateThief(m, sp, dt) {
+  const S = G.S, V = VARIANTS.thief;
+  if (m.carry) {
+    if (!m.exit) { m.exit = edgeSpot(m.x, m.y); m.path = m.exit && findPath(S.map, m.x, m.y, m.exit[0], m.exit[1]); if (m.path) m.path.push(m.exit); }
+    if (!m.path) { m.exit = null; wander(m, sp, dt); return; }
+    if (moveAlong(m, sp * V.carrySpd, dt)) {
+      // 跑出地图：食物没了
+      hooks.toast('搬粮小鬼把' + m.carry.name + '搬走了', 2.5);
+      m.carry = null; m.dead = true;
+    }
+    return;
+  }
+  // 目标食物被吃、被菌丝够到了，就换一个
+  if (m.food && (!stealable(m.food) && m.food.thief !== m || m.food.anchor >= 0 || m.food.dead || !S.foods.includes(m.food))) { if (m.food.thief === m) m.food.thief = null; m.food = null; m.path = null; }
+  if (!m.food) {
+    m.repath -= dt;
+    if (m.repath > 0) { wander(m, sp, dt); return; }
+    m.repath = 1;
+    let best = null, bd = 1e9;
+    for (const f of S.foods) { if (!stealable(f)) continue; const d = Math.hypot(f.x - m.x, f.y - m.y); if (d < bd) { bd = d; best = f; } }
+    if (!best) { wander(m, sp, dt); return; }
+    const path = findPath(S.map, m.x, m.y, best.x, best.y);
+    if (!path) { wander(m, sp, dt); return; }
+    m.food = best; best.thief = m; m.path = path; m.path.push([best.x, best.y]);
+  }
+  if (moveAlong(m, sp, dt) || Math.hypot(m.food.x - m.x, m.food.y - m.y) < 0.5) {
+    const f = m.food, k = S.foods.indexOf(f);
+    if (k >= 0) S.foods.splice(k, 1);
+    m.carry = f; m.food = null; m.path = null; m.exit = null;
   }
 }
 
@@ -1258,6 +1379,7 @@ function updateMonster(m, dt) {
 
   // 致幻：乱走，不攻击
   if (m.confT > 0) { m.confT -= dt; m.path = null; m.wait = 0; m.dash = null; wander(m, sp, dt); return; }
+  if (m.v === 'thief') { updateThief(m, sp, dt); return; }
 
   if (mt.boss) {
     m.skillT = (m.skillT ?? 6) - dt;
@@ -1566,6 +1688,7 @@ function runEvent(e) {
   const S = G.S;
   if (e.type === 'wave') {
     for (const [k, n] of [['fbeetle', e.fb || 0], ['fslug', e.fs || 0], ['fbig', e.fg || 0], ['burner', e.fire || 0], ['thunder', e.thunder || 0], ['acid', e.acid || 0], ['slasher', e.slash || 0]]) for (let i = 0; i < n; i++) spawnMonster(k, null, true);
+    for (let i = 0; i < (e.vc || 0); i++) { const m = spawnMonster(VARIANTS[e.v].base, null, true); if (m) makeVariant(m, e.v); }
     const sp = [e.fire && '火甲虫', e.thunder && '雷角甲', e.acid && '腐蚀史莱姆', e.slash && '刃螳螂'].filter(Boolean);
     hooks.toast(sp.length ? '噬菌虫潮来了！里面有会破坏菌丝的' + sp.join('、') : '噬菌虫潮来了！红色箭头是它们的方向', 4);
     hooks.sfx('wave');
@@ -1773,14 +1896,16 @@ export function update(dt) {
 
   // 平时的怪物刷新
   const sp = S.cfg.spawn;
-  const count = t => S.monsters.filter(m => m.type === t && !m.dead && !m.march).length;
+  const count = t => S.monsters.filter(m => m.type === t && !m.dead && !m.march && !m.v).length;
   S.antT += dt; if (S.antT >= sp.antEvery) { S.antT = 0; if (count('ant') < sp.antMax) spawnMonster('ant'); }
   S.beetleT += dt; if (S.beetleT >= sp.beetleEvery) { S.beetleT = 0; if (count('beetle') < sp.beetleMax) spawnMonster('beetle'); }
   if (sp.slugEvery) { S.slugT += dt; if (S.slugT >= sp.slugEvery) { S.slugT = 0; if (count('slug') < sp.slugMax) spawnMonster('slug'); } }
   S.foodT += dt;
   if (S.foodT >= S.cfg.foodEvery) { S.foodT = 0; if (S.foods.length < S.cfg.food + 20) spawnFood(false); }
 
+  updateThiefSpawn(dt);
   for (const m of S.monsters) if (!m.dead) updateMonster(m, dt);
+  updateFires(dt);
   S.monsters = S.monsters.filter(m => !m.dead);
 
   if (G.forceEnd) P.hp = 0;
@@ -2015,9 +2140,10 @@ export function render(now) {
     const mt = MT[m.type];
     const moving = m.stun <= 0 && !(m.rootT > 0);
     let img, sx = 0, sw, sh;
-    if (mt.anim) { const A = ANIM[mt.anim]; img = A.img; sw = A.w; sh = A.h; sx = (moving ? Math.floor(m.anim * 10) % A.frames : 0) * A.w; }
+    const vk = m.v === 'hatchling' ? 'hatch' : m.v;
+    if (mt.anim) { const A = ANIM[mt.anim]; img = vk ? variantImg(mt.anim, vk) : A.img; sw = A.w; sh = A.h; sx = (moving ? Math.floor(m.anim * 10) % A.frames : 0) * A.w; }
     else { img = IMG[mt.img]; sw = img.width; sh = img.height; }
-    const dw = mt.size, dh = dw * sh / sw;
+    const dw = mt.size * (m.size || 1), dh = dw * sh / sw;
     if (m.affix) { ctx.strokeStyle = { fast: '#facc15', armor: '#94a3b8', regen: '#4ade80' }[m.affix]; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(m.x * 16, m.y * 16 + 2, dw * 0.45, dw * 0.17, 0, 0, 6.28); ctx.stroke(); }
     if (mt.boss) {
       const g2 = ctx.createRadialGradient(m.x * 16, m.y * 16, 2, m.x * 16, m.y * 16, dw * 0.9);
@@ -2033,6 +2159,7 @@ export function render(now) {
     ctx.drawImage(img, sx, 0, sw, sh, -dw / 2, -dh, dw, dh);
     if (mt.crown && IMG[mt.crown]) { const cw = dw * 0.55; ctx.drawImage(IMG[mt.crown], -cw / 2 + dw * 0.08, -dh - cw * 0.42, cw, cw); }
     ctx.restore();
+    if (m.v) drawVariantMark(m, dw, dh, t);
     if (m.slowT > 0) { ctx.fillStyle = 'rgba(125,211,252,0.3)'; ctx.beginPath(); ctx.arc(m.x * 16, m.y * 16 - dh / 2, dw / 2, 0, 6.28); ctx.fill(); }
     if (m.burnT > 0 && R() < 0.3) S.parts.push({ x: m.x + (R() - 0.5) * 0.4, y: m.y - 0.3, vx: 0, vy: -0.8, life: 0.4, max: 0.4, col: '#fb923c', size: 1.5 });
     if (m.hp < m.maxHp) {
@@ -2090,6 +2217,14 @@ export function render(now) {
     if (r) for (const sh of S.shrooms) if (sh.alive && sh.type === G.plantType) { ctx.strokeStyle = 'rgba(251,191,36,0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(sh.x * 16, sh.y * 16, r * 16, 0, 6.28); ctx.stroke(); }
   }
 
+  // 焦壳甲虫留下的火
+  for (const f of S.fires) {
+    if (!vis(f.x, f.y)) continue;
+    const a = Math.min(1, f.t * 2), r = VARIANTS.scorch.fireR * 16 * (0.9 + 0.1 * Math.sin(t * 15));
+    const g2 = ctx.createRadialGradient(f.x * 16, f.y * 16, 1, f.x * 16, f.y * 16, r);
+    g2.addColorStop(0, 'rgba(253,186,116,' + 0.75 * a + ')'); g2.addColorStop(0.6, 'rgba(234,88,12,' + 0.45 * a + ')'); g2.addColorStop(1, 'rgba(234,88,12,0)');
+    ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(f.x * 16, f.y * 16, r, 0, 6.283); ctx.fill();
+  }
   // 夏季干旱：标出水边不受干旱影响的格子
   if (S.drought > 0 && S.wet) {
     ctx.fillStyle = 'rgba(103,232,249,0.13)'; ctx.beginPath();
@@ -2148,7 +2283,7 @@ export function render(now) {
   for (const m of S.monsters) {
     const mt = MT[m.type];
     if (!S.lit[Math.floor(m.y) * W + Math.floor(m.x)]) {
-      if ((mt.seeker || mt.boss || m.march) && !S.hidden) edge(m.x, m.y, mt.boss || mt.elite ? '#f97316' : '#ef4444', true);
+      if ((mt.seeker || mt.boss || m.march || m.v === 'thief') && !S.hidden) edge(m.x, m.y, m.v === 'thief' ? '#fbbf24' : mt.boss || mt.elite ? '#f97316' : '#ef4444', true);
       continue;
     }
     const p = toScreen(m.x, m.y - 1.2);
@@ -2231,6 +2366,45 @@ function drawSeasonSky(S, t) {
     ctx.fill();
   }
   if (S.frost > 0 && L.frost) { const a = Math.min(1, S.frost / 1.5, (S.cfg.sm.frostDur - S.frost) / 1.5); const f = L.frost; ctx.fillStyle = `rgba(${f[0]},${f[1]},${f[2]},${f[3] * a})`; ctx.fillRect(0, 0, vw, vh); }
+}
+
+// 变种：换色后的贴图（乘法叠色，和 TapTap 版 nvgImagePatternTinted 一样）
+const vCache = {};
+function variantImg(anim, id) {
+  const key = anim + ':' + id;
+  if (!vCache[key]) {
+    const src = ANIM[anim].img, c = document.createElement('canvas');
+    c.width = src.width; c.height = src.height;
+    const g = c.getContext('2d');
+    g.drawImage(src, 0, 0);
+    g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgb(' + VARIANTS[id].tint.join(',') + ')'; g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(src, 0, 0);
+    vCache[key] = c;
+  }
+  return vCache[key];
+}
+// 变种的小标记：不只靠颜色区分
+function drawVariantMark(m, dw, dh, t) {
+  const x = m.x * 16, y = m.y * 16 + 3;
+  if (m.v === 'hatch') {
+    // 背上两颗卵
+    for (const ox of [-3, 3]) { ctx.fillStyle = '#fdf2f8'; ctx.strokeStyle = '#9d174d'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.ellipse(x + ox, y - dh * 0.62, 2.2, 2.8, 0, 0, 6.28); ctx.fill(); ctx.stroke(); }
+  } else if (m.v === 'scorch') {
+    // 头上一簇火
+    const fy = y - dh - 3 + Math.sin(t * 12) * 0.6;
+    ctx.fillStyle = '#ea580c'; ctx.beginPath(); ctx.moveTo(x - 3, fy + 3); ctx.quadraticCurveTo(x - 3, fy - 2, x, fy - 5); ctx.quadraticCurveTo(x + 3, fy - 2, x + 3, fy + 3); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(x, fy + 1, 1.4, 0, 6.28); ctx.fill();
+  } else if (m.v === 'thief') {
+    if (m.carry && IMG[m.carry.spr]) { const img = IMG[m.carry.spr], w = Math.min(12, (FW[m.carry.spr] || 14) * 0.75), h = w * img.height / img.width; ctx.drawImage(img, x - w / 2, y - dh - h + 2, w, h); }
+    else { ctx.fillStyle = '#a16207'; ctx.strokeStyle = '#422006'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(x + (m.face < 0 ? 4 : -4), y - dh * 0.55, 3, 0, 6.28); ctx.fill(); ctx.stroke(); }
+  } else if (m.v === 'frost' && m.armor > 0) {
+    // 冰甲圈 + 剩余几下
+    ctx.strokeStyle = 'rgba(186,230,253,0.95)'; ctx.lineWidth = 1.4; ctx.beginPath();
+    for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283 + 0.52, px = x + Math.cos(a) * dw * 0.55, py = y - dh * 0.45 + Math.sin(a) * dh * 0.6; k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+    ctx.closePath(); ctx.stroke();
+    ctx.fillStyle = '#e0f2fe';
+    for (let k = 0; k < m.armor; k++) ctx.fillRect(x - m.armor * 1.5 + k * 3, y - dh - 5, 2, 2);
+  }
 }
 
 // ---------- 输入：拖菌丝 / 种菇 / 拖地图 / 双指缩放 ----------
@@ -2322,4 +2496,4 @@ function zoomAt(z, sx, sy) {
 
 export { STAGE_COUNT };
 // 调试和自动检查用（地址加 ?debug 时可从 window.__game 访问）
-export const __season = { dryAt, frostSafe };
+export const __season = { dryAt, frostSafe, makeVariant, spawnMonster, killMonster, hitMonster, damageMon, addFood, addNode, nearWater };

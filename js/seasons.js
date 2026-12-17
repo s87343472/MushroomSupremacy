@@ -83,6 +83,69 @@ function texts(id) {
 }
 for (const id of SEASON_ORDER) Object.assign(SEASONS[id], texts(id));
 
+// ---------- 第二批：四季怪物变种 ----------
+// 现有怪换色 + 一个小标记 + 一个新行为。只在本季、第 from 关起出现。
+// 孵化蕈甲、焦壳甲虫、霜甲虫替换虫潮里的蕈甲（不增加总数）；搬粮小鬼单独按时间来。
+export const VARIANTS = {
+  hatch: { id: 'hatch', season: 'spring', base: 'fbeetle', name: '孵化蕈甲', from: 9, tint: [255, 170, 225],
+    kids: 2,          // 死后分出几只小蕈甲
+    kidHp: 0.4,       // 小蕈甲血量 = 母体满血 × 这个数（不带词缀，不再分裂）
+    kidSize: 0.65,    // 小蕈甲画多大
+    kidNut: 0.15 },   // 小蕈甲尸体养分 = 蕈甲尸体 × 这个数（不计入击杀数）
+  scorch: { id: 'scorch', season: 'summer', base: 'fbeetle', name: '焦壳甲虫', from: 4, tint: [255, 125, 70],
+    fireT: 3,         // 死后原地烧几秒
+    fireR: 1,         // 烧断几格内的菌丝（本体那一格不烧）
+    wetR: 2 },        // 离水几格内点不着
+  thief: { id: 'thief', season: 'autumn', base: 'ant', name: '搬粮小鬼', from: 5, tint: [255, 205, 90],
+    first: 60,        // 第一只在第几秒来
+    every: 45,        // 之后每隔几秒来一只（每过一年少 everyCut 秒，最少 everyMin 秒）
+    everyCut: 5, everyMin: 30,
+    maxActive: 2,     // 同时最多几只在场
+    carrySpd: 0.85 }, // 叼着食物时的移动速度倍数
+  frost: { id: 'frost', season: 'winter', base: 'fbeetle', name: '霜甲虫', from: 7, tint: [150, 205, 255],
+    armor: 5,         // 前几次被命中只受一半伤害
+    armorMul: 0.5 },  // 破甲前受到的伤害倍数（持续伤害也减半，但不算次数）
+};
+// 虫潮里变种占蕈甲的比例：第一年 15%（每波 1~2 只），之后每年 +5%，最多 25%
+export const VARIANT_SHARE = { first: 0.15, perYear: 0.05, max: 0.25, firstMin: 1, firstMax: 2 };
+export const SEASON_VARIANT = { spring: 'hatch', summer: 'scorch', autumn: 'thief', winter: 'frost' };
+
+function variantTexts(v) {
+  const wetR = v.wetR;
+  if (v.id === 'hatch') return {
+    tip: `新变种 · 孵化蕈甲（粉色、背上有卵）：死后分出 ${v.kids} 只小蕈甲，小蕈甲血量是它的 ${Math.round(v.kidHp * 100)}%、不会再分裂。克制：毒雾菇、陷阱菇这类能一次打一片的。`,
+    help: `变种·孵化蕈甲（第 ${v.from} 关起）：死后分出 ${v.kids} 只小蕈甲（血量 ${Math.round(v.kidHp * 100)}%，不再分裂，小虫尸体养分很少、不算击杀数）。用毒雾菇、陷阱菇对付。`,
+  };
+  if (v.id === 'scorch') return {
+    tip: `新变种 · 焦壳甲虫（焦橙色、头上冒火）：死后原地烧 ${v.fireT} 秒，烧断 ${v.fireR} 格内的菌丝；离水 ${wetR} 格内点不着。克制：在菌网外围就把它打掉。`,
+    help: `变种·焦壳甲虫（第 ${v.from} 关起）：死后原地着火 ${v.fireT} 秒，烧断 ${v.fireR} 格内的菌丝（不伤本体），离水 ${wetR} 格内点不着。在菌网外围把它打掉。`,
+  };
+  if (v.id === 'thief') return {
+    tip: `新变种 · 搬粮小鬼（金黄色、背着口袋）：叼走地上还没被菌丝吃的食物往地图边跑，跑出去食物就没了；打死它食物掉回原地。同时最多 ${v.maxActive} 只。克制：缠绕菇、射手菇。`,
+    help: `变种·搬粮小鬼（第 ${v.from} 关起，每隔 ${v.every} 秒左右来一只，同时最多 ${v.maxActive} 只）：叼走没被菌丝吸收的食物往地图边跑，不咬蘑菇；打死它食物掉回原地。用缠绕菇、射手菇拦住。`,
+  };
+  return {
+    tip: `新变种 · 霜甲虫（冰蓝色、身上有冰甲圈）：前 ${v.armor} 次被命中只受一半伤害；一被灼烧立刻破甲。克制：灼烧孢子、攻速快的进攻菇。`,
+    help: `变种·霜甲虫（第 ${v.from} 关起）：冰甲没破时受到的伤害减半，每被孢子、陷阱、闪电等打中一次算一下，${v.armor} 下后破甲；毒、缠绕、菌毯这类持续伤害也减半但不算次数；被灼烧立刻破甲。用灼烧孢子和攻速快的进攻菇。`,
+  };
+}
+for (const k in VARIANTS) Object.assign(VARIANTS[k], variantTexts(VARIANTS[k]));
+
+// 第 i 关的变种：返回 { v, years }（years = 首次出现后过了几年），没有就返回 null
+export function variantOf(i) {
+  const v = VARIANTS[SEASON_VARIANT[seasonOf(i)]];
+  if (!v || i + 1 < v.from) return null;
+  return { v, years: Math.floor(i / 8) - Math.floor((v.from - 1) / 8) };
+}
+// 一波虫潮里有 fb 只蕈甲时，换成变种的只数
+export function variantCount(fb, years) {
+  if (!fb) return 0;
+  const S = VARIANT_SHARE, share = Math.min(S.max, S.first + S.perYear * years);
+  let c = Math.round(fb * share);
+  c = years === 0 ? Math.min(S.firstMax, Math.max(S.firstMin, c)) : Math.max(1, c);
+  return Math.min(fb, c);
+}
+
 // 第 i 关（从 0 开始）的季节 id
 export function seasonOf(i) { return SEASON_ORDER[Math.floor((i % 8) / PER_SEASON)]; }
 
@@ -121,6 +184,13 @@ export function applySeason(cfg, i) {
   cfg.events = ev;
   const sp = cfg.spawn;
   for (const k of ['ant0', 'beetle0', 'slug0', 'antMax', 'beetleMax', 'slugMax']) sp[k] = scaleCount(sp[k], sm.countMul);
+  const va = variantOf(i);
+  if (va && va.v.base === 'fbeetle') {
+    for (const e of ev) if (e.type === 'wave') { const c = variantCount(e.fb, va.years); if (c) { e.fb -= c; e.v = va.v.id; e.vc = c; } }
+  } else if (va && va.v.id === 'thief') {
+    const v = va.v;
+    cfg.thief = { first: v.first, every: Math.max(v.everyMin, v.every - v.everyCut * va.years), max: v.maxActive };
+  }
   if (sm.frost) {
     cfg.frosts = [];
     for (let t = sm.frostFirst; t < cfg.dur; t += sm.frostEvery) cfg.frosts.push(t);
